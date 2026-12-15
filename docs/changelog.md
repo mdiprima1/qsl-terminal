@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 — 15 December 2026
+
+Four screens for developing strategy ideas visually. Their calculations are in `analytics.js` and are checked against an independent Python calculation.
+
+- **`SPRD A B`: pair spread.** Price ratio with its rolling average, relative total return, z-score of the log ratio against its rolling mean (past data only), beta, rolling 60-day correlation, and a mean-reversion backtest on the z-score with entry, exit and cost settings.
+- **`EVT symbol condition`: what happened next.** Forward returns 1 to 250 trading days after a condition (a fall or rise of a given size, a drawdown, a cross of a moving average, an RSI level, or another series such as the VIX crossing a level), against all days, with the episodes marked on the price chart and the distribution of 20-day returns.
+- **`ROT symbols`: momentum rotation.** Each month end holds the top N assets by their return over the last 1 to 12 months, with an optional absolute filter that holds cash instead, against equal weight; shows the ranking at each month end.
+- **`symbol ROLL`: rolling statistics.** Return, volatility, Sharpe ratio and beta to the S&P 500 over 3-month to 3-year windows.
+
 ## 1.1.0 — 15 December 2026
 
 - **Plug-ins.** `TERMINAL_PLUGINS` loads Python modules that add server routes and page commands ([plugins.md](plugins.md)).

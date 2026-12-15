@@ -18,6 +18,7 @@ Where a command takes a period, use `1M 3M 6M YTD 1Y 2Y 5Y 10Y MAX` for charts a
 | `AAPL GP [period]` | Daily candlestick chart with the 50-day and 200-day averages and volume |
 | `AAPL GIP [1M\|5M\|1H]` | Intraday chart. Recent history plus the current session's minute bars from the live feed |
 | `AAPL STATS [period]` | Return, risk and risk-adjusted figures, rolling returns, calendar years, price and drawdown chart |
+| `AAPL ROLL [period] [W3M\|W6M\|W1Y\|W3Y]` | Rolling return, volatility, Sharpe ratio and beta to the S&P 500 over the chosen window |
 | `AAPL SEAS [period]` | Average return by calendar month and by weekday |
 | `AAPL TECH [indicator] [period length]` | Technical indicators computed by EODHD: SMA, EMA, WMA, BBANDS, SAR, RSI, MACD, STOCH, STOCHRSI, ATR, ADX, CCI, WILLR, STDDEV, VOLAT, SLOPE, BETA, AVGVOL |
 | `AAPL HP [period]` | Table of daily prices |
@@ -67,6 +68,9 @@ Where a command takes a period, use `1M 3M 6M YTD 1Y 2Y 5Y 10Y MAX` for charts a
 | `CORR symbols [period]` | Correlation table of daily returns, up to 15 symbols |
 | `BT symbol rule [period] [COST bps]` | Quick rule test against buy and hold. Rules: `SMA n`, `SMAX fast slow`, `MOM months` |
 | `PORT symbol weight ... [M\|Q\|A] [period]` | Weighted portfolio rebalanced monthly, quarterly or yearly |
+| `SPRD A B [period] [WIN n] [ENTRY z] [EXIT z] [COST bps]` | Pair spread: ratio, z-score, beta, rolling correlation and a mean-reversion backtest. Defaults: WIN 252 days, ENTRY 2, EXIT 0.5, COST 5 per leg |
+| `EVT symbol condition [period]` | Forward returns after a condition. Conditions: `DROP pct days`, `RISE pct days`, `DD pct`, `CROSSUP n`, `CROSSDOWN n`, `RSI level`, `RSIUP level`, `WHEN symbol ABOVE\|BELOW level`. Example: `EVT SPY WHEN VIX.INDX ABOVE 30` |
+| `ROT symbols [LB months] [TOP n] [ABS] [period]` | Momentum rotation against equal weight. Defaults: LB 12, TOP 1 |
 | `ERX symbols [period]` | Price reaction to earnings across up to 12 companies |
 | `CBOE [code]` | Cboe Europe indices and their members |
 | `EXCH [code] [SYMBOLS\|DELISTED]` | Exchanges, trading hours, holidays, listed and delisted symbols |

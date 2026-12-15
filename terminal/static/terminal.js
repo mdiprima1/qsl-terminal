@@ -13,7 +13,7 @@ function addHeaderLink(href, label, title = "") {
   const a = Object.assign(document.createElement("a"), { href, textContent: label, title });
   $("#status").append(a);
 }
-const SEC_FUNCS = ["DES", "QR", "GP", "GIP", "STATS", "SEAS", "TECH", "HP", "HMC", "FA", "EE", "ERX", "DVD", "CN", "SENT", "INS", "HDS", "SEC", "CONG", "TCK"];
+const SEC_FUNCS = ["DES", "QR", "GP", "GIP", "STATS", "ROLL", "SEAS", "TECH", "HP", "HMC", "FA", "EE", "ERX", "DVD", "CN", "SENT", "INS", "HDS", "SEC", "CONG", "TCK"];
 
 /* ---------- helpers ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -254,6 +254,7 @@ const SECURITY = {
   HDS: { name: "Institutional and fund holders", fn: hds },
   SENT: { name: "News sentiment and word weights", fn: sent },
   QR: { name: "Extended US quote: bid, ask, sizes", fn: (...a) => qr(...a) },
+  ROLL: { name: "Rolling return, volatility, Sharpe and beta", fn: (...a) => roll(...a) },
   TECH: { name: "Technical indicators", fn: (...a) => tech(...a) },
   HMC: { name: "Historical market value", fn: (...a) => hmc(...a) },
   SEC: { name: "SEC filings", fn: (...a) => sec(...a) },
@@ -1004,7 +1005,8 @@ const GLOBAL = {
   EXCH: { fn: (...a) => exch(...a) }, RENAME: { fn: (...a) => rename(...a) }, CACT: { fn: (...a) => cact(...a) }, IDM: { fn: (...a) => idmap(...a) },
   LIVE: { fn: (...a) => live(...a) }, DATA: { fn: (p) => dataCoverage(p) }, WS: { fn: (...a) => ws(...a) },
   CCMP: { fn: (...a) => ccmp(...a) }, RV: { fn: (...a) => rv(...a) },
-  CORR: { fn: (...a) => corr(...a) }, BT: { fn: (...a) => bt(...a) }, PORT: { fn: (...a) => port(...a) }, IDEAS: { fn: (...a) => ideas(...a) },
+  CORR: { fn: (...a) => corr(...a) }, BT: { fn: (...a) => bt(...a) },
+  SPRD: { fn: (...a) => sprd(...a) }, EVT: { fn: (...a) => evt(...a) }, ROT: { fn: (...a) => rot(...a) }, PORT: { fn: (...a) => port(...a) }, IDEAS: { fn: (...a) => ideas(...a) },
   ERX: { fn: (p, args) => { const syms = args.filter((a) => !R_PERIODS.includes(a)).map(normSym).slice(0, 12); if (!syms.length) throw new Error("Type ERX and up to 12 symbols, for example ERX AAPL MSFT NVDA, or AAPL ERX for one company."); p.setTitle(`ERX · price reaction to earnings · ${syms.map(shortSym).join(" ")}`); return erxScreen(p, syms, args); } },
   FUT: { fn: (...a) => fut(...a) }, MKT: { fn: (p) => mkt(p) }, MOVERS: { fn: (p) => movers(p) }, DAY: { fn: (p) => dayAhead(p) },
   HOME: { fn: (p) => { p.setTitle("HOME"); p.body.innerHTML = `<div class="muted">Opening the market overview in all four panels…</div>`; setTimeout(goHome, 0); } },
@@ -2237,6 +2239,203 @@ function exportPanel(P0) {
     saved++;
   }
   if (!saved) alert("This screen has no table or chart to export.");
+}
+
+/* ---------- strategy-idea tools (version 1.2): SPRD, EVT, ROT, ROLL ---------- */
+function stackChart(p, height, opts = {}) {
+  const el = document.createElement("div");
+  el.className = "chart"; el.style.height = height + "px"; el.style.minHeight = height + "px";
+  p.body.append(el);
+  return p.chart(el, opts);
+}
+function legendLine(p, items, note = "") {
+  p.body.insertAdjacentHTML("beforeend", `<div class="legend">${items.map(([c, t]) => `<span style="color:${c}">— ${esc(t)}</span>`).join("")}${note ? `<span class="muted">${esc(note)}</span>` : ""}</div>`);
+}
+const pts = (dates, vals) => dates.map((d, i) => ({ time: d, value: vals[i] })).filter((x) => isFinite(x.value));
+
+async function sprd(p, args) {
+  // SPRD A B [period] [WIN n] [ENTRY z] [EXIT z]
+  const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 && num(args[i + 1]) !== null ? Number(args[i + 1]) : d; };
+  const per = rPeriod(args, "10Y");
+  const syms = args.filter((a, i) => !R_PERIODS.includes(a) && !["WIN", "ENTRY", "EXIT", "COST"].includes(a) && !["WIN", "ENTRY", "EXIT", "COST"].includes(args[i - 1])).map(normSym);
+  if (syms.length !== 2) throw new Error("Type SPRD and two symbols, for example SPRD SPY QQQ, GLD SLV or KO PEP. Options: a period (5Y), WIN 252, ENTRY 2, EXIT 0.5, COST 5.");
+  const [A, B] = syms, win = opt("WIN", 252), entry = opt("ENTRY", 2), exit = opt("EXIT", 0.5), cost = opt("COST", 5);
+  p.setTitle(`SPRD ${shortSym(A)} vs ${shortSym(B)} · spread, z-score and a mean-reversion test`);
+  p.loading();
+  const from = rFrom(per === "MAX" ? "MAX" : `${Number(per.replace("Y", "")) + 1}Y`); // one extra year warms up the rolling window
+  const [a, b] = await Promise.all([adjSeries(A, from), adjSeries(B, from)]);
+  const sp = QA.spread(a, b, { window: win, entry, exit, costBps: cost });
+  const keepFrom = per === "MAX" ? sp.dates[Math.min(win, sp.dates.length - 1)] : rFrom(per);
+  const idx = sp.dates.findIndex((d) => d >= keepFrom);
+  const cut = (arr) => arr.slice(idx);
+  const D = cut(sp.dates);
+  const eq = sp.equity.slice(idx).map((x, i, all) => ({ date: x.date, value: x.value / all[0].value }));
+  const rs = QA.stats(eq), last = sp.z[sp.z.length - 1];
+  const zHist = cut(sp.z).filter(isFinite).sort((x, y) => x - y);
+  const pctile = zHist.length ? zHist.filter((x) => x <= last).length / zHist.length : NaN;
+  setMeta(p, { title: `${shortSym(A)} / ${shortSym(B)} spread`, asset: `${A}, ${B}`, period: `${D[0]} to ${D[D.length - 1]}`, unit: "ratio, z-score, percent" });
+  p.body.innerHTML = "";
+  p.body.append(perBar(p, per, (k) => `SPRD ${shortSym(A)} ${shortSym(B)} ${k}${win !== 252 ? " WIN " + win : ""}${entry !== 2 ? " ENTRY " + entry : ""}${exit !== 0.5 ? " EXIT " + exit : ""}`));
+  p.body.insertAdjacentHTML("beforeend", `<div class="row" style="margin:2px 0 6px">
+    <span>Ratio now <b>${fmt(sp.ratio[sp.ratio.length - 1], 4)}</b></span><span>z-score now <b class="${Math.abs(last) >= entry ? "amber" : ""}">${F2(last)}</b> (${P(pctile, 0)} of days lower)</span>
+    <span>${esc(shortSym(A))} vs ${esc(shortSym(B))} over the period ${PC((1 + sp.rel[sp.rel.length - 1]) / (1 + sp.rel[idx]) - 1, 1)}</span>
+    <span>Beta of ${esc(shortSym(A))} on ${esc(shortSym(B))} ${F2(sp.beta)}</span><span>60-day correlation now ${F2(sp.corr[sp.corr.length - 1])}</span></div>`);
+  // 1. ratio and its rolling mean
+  const c1 = stackChart(p, 220);
+  c1.addLineSeries({ color: "#ffa028", lineWidth: 2, priceLineVisible: false }).setData(pts(D, cut(sp.ratio)));
+  c1.addLineSeries({ color: "#8a9099", lineWidth: 1, priceLineVisible: false, lastValueVisible: false }).setData(pts(D, cut(sp.mean).map(Math.exp)));
+  c1.timeScale().fitContent();
+  legendLine(p, [["#ffa028", `price ratio ${shortSym(A)} ÷ ${shortSym(B)}`], ["#8a9099", `${win}-day average`]]);
+  // 2. z-score with entry bands and positions
+  const c2 = stackChart(p, 170);
+  const zs = c2.addLineSeries({ color: "#5ab0ff", lineWidth: 1.5, priceLineVisible: false });
+  zs.setData(pts(D, cut(sp.z)));
+  [entry, -entry].forEach((v) => zs.createPriceLine({ price: v, color: "#ff4d4d", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: v > 0 ? "short spread" : "long spread" }));
+  [exit, -exit].forEach((v) => zs.createPriceLine({ price: v, color: "#22d36b", lineWidth: 1, lineStyle: 3, axisLabelVisible: false }));
+  const posS = c2.addHistogramSeries({ priceScaleId: "pos", color: "rgba(255,160,40,0.25)", priceLineVisible: false, lastValueVisible: false });
+  posS.setData(pts(D, cut(sp.position)).map((x) => ({ ...x, color: x.value > 0 ? "rgba(34,211,107,0.25)" : x.value < 0 ? "rgba(255,77,77,0.25)" : "rgba(0,0,0,0)" })));
+  c2.priceScale("pos").applyOptions({ scaleMargins: { top: 0.85, bottom: 0 }, visible: false });
+  c2.timeScale().fitContent();
+  legendLine(p, [["#5ab0ff", `z-score of log(${shortSym(A)}/${shortSym(B)}) over ${win} days`], ["#ff4d4d", `entry at ±${entry}`], ["#22d36b", `exit at ±${exit}`]], "shading: green long the spread, red short");
+  // 3. rule equity and relative total return
+  const c3 = stackChart(p, 200);
+  c3.addLineSeries({ color: "#ffa028", lineWidth: 2, priceLineVisible: false }).setData(eq.map((x) => ({ time: x.date, value: x.value })));
+  c3.addLineSeries({ color: "#c77dff", lineWidth: 1, priceLineVisible: false }).setData(pts(D, cut(sp.rel).map((x) => (1 + x) / (1 + sp.rel[idx]))));
+  c3.timeScale().fitContent();
+  legendLine(p, [["#ffa028", "mean-reversion rule, growth of 1"], ["#c77dff", `${shortSym(A)} relative to ${shortSym(B)}, total return, growth of 1`]]);
+  p.body.append(table(statsRows([["Mean-reversion rule", rs]]), STATS_COLS, { filter: false }));
+  p.body.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:4px">Rule: short ${esc(shortSym(A))} and buy ${esc(shortSym(B))} in equal amounts when the z-score rises above +${entry}; the reverse below −${entry}; close when it is back inside ±${exit}. Signal at the close, position from the next day, ${cost} basis points per leg per change, no financing or borrowing costs. ${sp.trades} trades; in a position ${P(sp.timeInMarket, 0)} of days. This is a quick backtest on daily data, not a validated result. The beta is fitted on the whole period and is descriptive only; the rule does not use it.</div>`);
+}
+
+const EVT_HELP = "Type EVT, a symbol and a condition: DROP pct days, RISE pct days, DD pct, CROSSUP n, CROSSDOWN n, RSI below, RSIUP above, or WHEN symbol ABOVE|BELOW level. Examples: EVT SPY DROP 5 10, EVT SPY DD 20, EVT SPY CROSSUP 200, EVT SPY RSI 30, EVT SPY WHEN VIX.INDX ABOVE 30.";
+async function evt(p, args) {
+  const sym = normSym(args[0] || "");
+  const kind = args[1];
+  const per = rPeriod(args, "MAX");
+  if (!args[0] || !kind) throw new Error(EVT_HELP);
+  p.setTitle(`EVT ${shortSym(sym)} · what happened after the condition`);
+  p.loading();
+  const from = rFrom(per);
+  const s = await adjSeries(sym, from);
+  let ev, label;
+  const n1 = num(args[2]), n2 = num(args[3]);
+  if (kind === "DROP") { ev = QA.conditions.drop(s, n2 || 5, n1 || 5); label = `${shortSym(sym)} fell ${n1 || 5}% or more within ${n2 || 5} trading days`; }
+  else if (kind === "RISE") { ev = QA.conditions.rise(s, n2 || 5, n1 || 5); label = `${shortSym(sym)} rose ${n1 || 5}% or more within ${n2 || 5} trading days`; }
+  else if (kind === "DD") { ev = QA.conditions.drawdown(s, n1 || 20); label = `${shortSym(sym)} first closed ${n1 || 20}% or more below its previous peak`; }
+  else if (kind === "CROSSUP") { ev = QA.conditions.crossAbove(s, n1 || 200); label = `${shortSym(sym)} closed above its ${n1 || 200}-day average after closing below it`; }
+  else if (kind === "CROSSDOWN") { ev = QA.conditions.crossBelow(s, n1 || 200); label = `${shortSym(sym)} closed below its ${n1 || 200}-day average after closing above it`; }
+  else if (kind === "RSI") { ev = QA.conditions.rsiBelow(s, n1 || 30); label = `${shortSym(sym)}'s 14-day RSI fell below ${n1 || 30}`; }
+  else if (kind === "RSIUP") { ev = QA.conditions.rsiAbove(s, n1 || 70); label = `${shortSym(sym)}'s 14-day RSI rose above ${n1 || 70}`; }
+  else if (kind === "WHEN") {
+    const other = normSym(args[2] || ""), dir = args[3], lvl = num(args[4]);
+    if (!args[2] || !["ABOVE", "BELOW"].includes(dir) || lvl === null) throw new Error(EVT_HELP);
+    const o = await adjSeries(other, from);
+    ev = dir === "ABOVE" ? QA.conditions.otherAbove(s, o, lvl) : QA.conditions.otherBelow(s, o, lvl);
+    label = `${shortSym(other)} closed ${dir === "ABOVE" ? "above" : "below"} ${lvl} after closing ${dir === "ABOVE" ? "at or below" : "at or above"} it`;
+  } else throw new Error(EVT_HELP);
+  const res = QA.eventStudy(s, ev, [1, 5, 20, 60, 120, 250], 20);
+  setMeta(p, { title: `${shortSym(sym)} after: ${label}`, asset: sym, period: `${s[0].date} to ${s[s.length - 1].date}`, unit: "percent forward return" });
+  p.body.innerHTML = "";
+  p.body.append(perBar(p, per, (k) => `EVT ${args.filter((a) => !R_PERIODS.includes(a)).join(" ")} ${k}`));
+  p.body.insertAdjacentHTML("beforeend", `<div class="row" style="margin:2px 0 6px"><span class="amber">Condition: ${esc(label)}.</span><span>${res.events.length} episodes, ${esc(s[0].date)} to ${esc(s[s.length - 1].date)}</span><span class="muted">A new episode needs 20 trading days since the last one.</span></div>`);
+  if (!res.events.length) { p.body.insertAdjacentHTML("beforeend", `<div class="muted">The condition never occurred in this period.</div>`); return; }
+  const rows = res.table.map((t) => ({ h: t.h, en: t.event.n, em: t.event.mean, emed: t.event.median, ep: t.event.positive, ew: t.event.worst, eb: t.event.best, bm: t.base.mean, bp: t.base.positive, diff: t.event.mean - t.base.mean }));
+  p.body.append(table(rows, [{ k: "h", h: "Days after", l: 1, f: (r) => `${r.h} day${r.h > 1 ? "s" : ""}` }, { k: "en", h: "Episodes", f: (r) => fmt(r.en, 0) },
+    { k: "em", h: "Average", f: (r) => PC(r.em, 2) }, { k: "emed", h: "Median", f: (r) => PC(r.emed, 2) }, { k: "ep", h: "Share up", f: (r) => P(r.ep, 0) },
+    { k: "ew", h: "Worst", f: (r) => PC(r.ew) }, { k: "eb", h: "Best", f: (r) => PC(r.eb) }, { k: "bm", h: "All days: average", f: (r) => PC(r.bm, 2) },
+    { k: "bp", h: "All days: share up", f: (r) => P(r.bp, 0) }, { k: "diff", h: "Difference in average", f: (r) => PC(r.diff, 2) }], { filter: false }));
+  // price chart with the episodes marked
+  const c = stackChart(p, 300);
+  c.priceScale("right").applyOptions({ mode: 1 });
+  const ps = c.addLineSeries({ color: "#b8b8b8", lineWidth: 1.5, priceLineVisible: false });
+  ps.setData(s.map((x) => ({ time: x.date, value: x.value })));
+  ps.setMarkers(res.events.map((i) => ({ time: s[i].date, position: "belowBar", color: "#ffa028", shape: "arrowUp", size: 0.6 })));
+  c.timeScale().fitContent();
+  legendLine(p, [["#b8b8b8", `${shortSym(sym)}, prices with dividends, log scale`], ["#ffa028", "episodes"]]);
+  // distribution of 20-day forward returns: episodes against all days
+  const t20 = res.table.find((t) => t.h === 20), all20 = [];
+  for (let i = 0; i + 20 < s.length; i++) all20.push(s[i + 20].value / s[i].value - 1);
+  const lo = -0.25, hi = 0.25, nb = 20, bw = (hi - lo) / nb;
+  const hist = (arr) => { const h = new Array(nb).fill(0); arr.forEach((x) => { const k = Math.min(nb - 1, Math.max(0, Math.floor((x - lo) / bw))); h[k]++; }); return h.map((c) => c / Math.max(1, arr.length)); };
+  const he = hist(t20.values), hb = hist(all20), mx = Math.max(...he, ...hb, 0.01);
+  const W = 760, H = 150, cw = W / nb;
+  const bars = he.map((v, k) => `<rect x="${k * cw + 2}" y="${H - (v / mx) * H}" width="${cw / 2 - 2}" height="${(v / mx) * H}" fill="#ffa028"/><rect x="${k * cw + cw / 2}" y="${H - (hb[k] / mx) * H}" width="${cw / 2 - 2}" height="${(hb[k] / mx) * H}" fill="#3a5a7a"/>`).join("");
+  const ticks = [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25].map((x) => `<text x="${((x - lo) / (hi - lo)) * W}" y="${H + 14}" fill="#8a9099" font-size="10" text-anchor="middle">${(x * 100).toFixed(0)}%</text>`).join("");
+  p.body.insertAdjacentHTML("beforeend", `<h4 class="amber" style="margin:8px 0 4px;font-weight:400">RETURN OVER THE NEXT 20 TRADING DAYS: EPISODES (ORANGE) AGAINST ALL DAYS (BLUE), SHARE OF CASES</h4>
+    <svg viewBox="0 0 ${W} ${H + 18}" style="width:100%;max-height:190px">${bars}<line x1="${W / 2}" x2="${W / 2}" y1="0" y2="${H}" stroke="#2a2f36"/>${ticks}</svg>
+    <div class="muted">Returns beyond ±25% are counted in the end bars. Few episodes make averages fragile: check the count and the share up before drawing a conclusion.</div>`);
+}
+
+async function rot(p, args) {
+  // ROT sym sym ... [LB months] [TOP n] [ABS] [period]
+  const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 && num(args[i + 1]) !== null ? Number(args[i + 1]) : d; };
+  const lb = opt("LB", 12), topN = opt("TOP", 1), abs = args.includes("ABS");
+  const per = rPeriod(args, "MAX");
+  const syms = args.filter((a, i) => !R_PERIODS.includes(a) && !["LB", "TOP", "ABS"].includes(a) && !["LB", "TOP"].includes(args[i - 1])).map(normSym).slice(0, 12);
+  if (syms.length < 2) throw new Error("Type ROT and 2 to 12 symbols, for example ROT SPY EFA EEM TLT GLD. Options: LB 12 (months to rank on), TOP 1 (how many to hold), ABS (hold cash when a pick's return is below the T-bill's), a period.");
+  p.setTitle(`ROT · momentum rotation: hold the top ${topN} by ${lb}-month return, monthly${abs ? ", with an absolute filter" : ""}`);
+  p.loading();
+  const from = rFrom(per);
+  const [ss, rf] = await Promise.all([Promise.all(syms.map((s) => adjSeries(s, from))), tbill(from)]);
+  const names = syms.map(shortSym);
+  const res = QA.rotation(ss, names, { lookback: lb, top: topN, absolute: abs, rf });
+  if (res.equity.length < 3) throw new Error("Not enough common history for these symbols and this lookback.");
+  const sr = QA.stats(res.equity, { rf }), sb = QA.stats(res.benchmark, { rf });
+  setMeta(p, { title: `Momentum rotation over ${names.join(", ")}`, asset: syms.join(", "), period: `${res.equity[0].date} to ${res.equity[res.equity.length - 1].date}`, unit: "percent; growth of 1" });
+  const base = `ROT ${names.join(" ")}`;
+  p.body.innerHTML = `<div class="toolbar">Rank on ${[1, 3, 6, 12].map((m) => `<button data-c="LB ${m}" class="${m === lb ? "on" : ""}">${m} month${m > 1 ? "s" : ""}</button>`).join("")}
+    <span style="width:8px"></span>Hold ${[1, 2, 3].filter((n) => n < syms.length).map((n) => `<button data-c="TOP ${n}" class="${n === topN ? "on" : ""}">top ${n}</button>`).join("")}
+    <span style="width:8px"></span><button data-c="ABS" class="${abs ? "on" : ""}">absolute filter</button></div>`;
+  p.body.querySelector(".toolbar").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-c]"); if (!b) return;
+    const c = b.dataset.c;
+    const nlb = c.startsWith("LB") ? c : `LB ${lb}`, ntop = c.startsWith("TOP") ? c : `TOP ${topN}`, nabs = c === "ABS" ? !abs : abs;
+    p.run(`${base} ${nlb} ${ntop}${nabs ? " ABS" : ""} ${per}`);
+  });
+  p.body.append(table(statsRows([["Rotation", sr], ["Equal weight in all", sb]]), STATS_COLS, { filter: false }));
+  const c = stackChart(p, 300);
+  c.priceScale("right").applyOptions({ mode: 1 });
+  c.addLineSeries({ color: "#ffa028", lineWidth: 2, priceLineVisible: false }).setData(res.equity.map((x) => ({ time: x.date, value: x.value })));
+  c.addLineSeries({ color: "#5ab0ff", lineWidth: 1.5, priceLineVisible: false }).setData(res.benchmark.map((x) => ({ time: x.date, value: x.value })));
+  c.timeScale().fitContent();
+  legendLine(p, [["#ffa028", "rotation"], ["#5ab0ff", "equal weight in all, rebalanced monthly"]], `growth of 1, log scale, from ${res.start}`);
+  const lastPick = res.picks[res.picks.length - 1];
+  p.body.insertAdjacentHTML("beforeend", `<div class="muted" style="margin:4px 0">Each month end ranks the assets on their return since the month end ${lb} month${lb > 1 ? "s" : ""} earlier (prices with dividends) and holds the top ${topN} in equal weight for the next month. No costs or taxes. A quick backtest on daily data, not a validated result. Holding now: <b class="amber">${esc(lastPick.held)}</b> (decided ${esc(lastPick.date)}).</div>
+    <h4 class="amber" style="margin:8px 0 4px;font-weight:400">RANKING AT EACH MONTH END, LAST 24 MONTHS (${lb}-MONTH RETURN)</h4>`);
+  const recent = res.picks.slice(-24).reverse();
+  const color = (x) => `rgba(${x >= 0 ? "34,211,107" : "255,77,77"},${Math.min(0.6, Math.abs(x) * 1.5)})`;
+  p.body.insertAdjacentHTML("beforeend", `<table><thead><tr><th class="l">Month end</th><th class="l">Held next month</th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>
+    ${recent.map((r) => `<tr><td class="l">${esc(r.date)}</td><td class="l amber">${esc(r.held)}</td>${r.returns.map((x) => `<td style="background:${color(x)}">${(x * 100).toFixed(1)}%</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+}
+
+async function roll(p, sym, args) {
+  const per = rPeriod(args, "20Y");
+  // The window is written W3M, W6M, W1Y or W3Y, so it cannot be confused with the period (1Y, 3Y, 5Y ...).
+  const w = { W3M: 63, W6M: 126, W1Y: 252, W3Y: 756 }[args.find((a) => /^W(3M|6M|1Y|3Y)$/.test(a))] || 252;
+  const from = rFrom(per === "MAX" ? "MAX" : `${Number(per.replace("Y", "")) + Math.ceil(w / 252)}Y`);
+  const [s, bench, rf] = await Promise.all([adjSeries(sym, from), sym === "SPY.US" ? null : adjSeries("SPY.US", from).catch(() => null), tbill(from)]);
+  const rs = QA.rollingStats(s, w, { rf, bench }).filter((r) => per === "MAX" || r.date >= rFrom(per));
+  if (!rs.length) throw new Error("Not enough history for this window.");
+  setMeta(p, { title: `${shortSym(sym)} rolling ${w}-day statistics`, asset: sym, period: `${rs[0].date} to ${rs[rs.length - 1].date}`, unit: "percent, ratio" });
+  p.body.innerHTML = "";
+  const wName = { 63: "W3M", 126: "W6M", 252: "W1Y", 756: "W3Y" }[w];
+  const bar = perBar(p, per, (k) => `${shortSym(sym)} ROLL ${k} ${wName}`);
+  bar.insertAdjacentHTML("beforeend", `<span style="width:10px"></span>${[["W3M", 63, "3-month"], ["W6M", 126, "6-month"], ["W1Y", 252, "1-year"], ["W3Y", 756, "3-year"]].map(([k, n, t]) => `<button data-w="${k}" class="${n === w ? "on" : ""}">${t} window</button>`).join("")}`);
+  bar.addEventListener("click", (e) => { const b = e.target.closest("button[data-w]"); if (b) p.run(`${shortSym(sym)} ROLL ${per} ${b.dataset.w}`); });
+  p.body.append(bar);
+  const panels4 = [["ret", "Return, annualised", "#ffa028", (x) => x * 100, "%"], ["vol", "Volatility, annualised", "#ff4d4d", (x) => x * 100, "%"],
+    ["sharpe", "Sharpe ratio (over the 3-month T-bill)", "#22d36b", (x) => x, ""], ["beta", "Beta to the S&P 500 (SPY)", "#5ab0ff", (x) => x, ""]];
+  for (const [k, t, col, f] of panels4) {
+    if (k === "beta" && !bench) continue;
+    const now = rs[rs.length - 1][k];
+    p.body.insertAdjacentHTML("beforeend", `<div class="legend"><span style="color:${col}">— ${esc(t)}, ${w}-day window</span><span>now ${k === "ret" || k === "vol" ? P(now) : F2(now)}</span></div>`);
+    const c = stackChart(p, 130);
+    const ser = c.addLineSeries({ color: col, lineWidth: 1.5, priceLineVisible: false });
+    ser.setData(rs.filter((r) => isFinite(r[k])).map((r) => ({ time: r.date, value: f(r[k]) })));
+    if (k !== "vol") ser.createPriceLine({ price: k === "beta" ? 1 : 0, color: "#3a3f47", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    c.timeScale().fitContent();
+  }
+  p.body.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:4px">Each point uses the ${w} trading days that end on that date. Prices with dividends. Rolling figures show how a market's behaviour changes over time; a single full-period figure hides that.</div>`);
 }
 
 /* ---------- shell: layout, focus, watchlist, clock ---------- */

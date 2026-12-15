@@ -249,7 +249,189 @@
     return out;
   }
 
-  const api = { returns, mean, std, cagr, stats, drawdowns, periodReturns, rolling, align, correlation, seasonality, backtest, portfolio, earningsReaction, smaSeries };
+
+  /* ---- strategy-idea tools (version 1.2) ---- */
+
+  /* Rolling mean and sample standard deviation of an array over `w` values ending at each index (NaN before). */
+  function rollingMeanStd(x, w) {
+    const m = new Array(x.length).fill(NaN), sd = new Array(x.length).fill(NaN);
+    for (let i = w - 1; i < x.length; i++) {
+      const win = x.slice(i - w + 1, i + 1);
+      m[i] = mean(win); sd[i] = std(win);
+    }
+    return { m, sd };
+  }
+
+  /* Pair spread of A against B on common dates.
+   *  ratio      A / B (adjusted closes)
+   *  rel        relative total return, (A_t/A_0) / (B_t/B_0) - 1
+   *  z          z-score of log(A/B) against its rolling mean and standard deviation over `window` days (past data only)
+   *  beta       slope of A's daily returns on B's over the whole period (descriptive, uses the whole sample)
+   *  hedged     log(A) - beta * log(B), rebased to 0 at the start (descriptive)
+   *  corr       rolling correlation of daily returns over `corrWindow` days
+   *  rule       mean-reversion test on z: short the spread (short A, long B) when z rises above +entry, long it when z
+   *             falls below -entry, close when |z| falls below exit. The signal uses the close of day t; the position
+   *             earns day t+1's return rA - rB; `costBps` is charged on each leg at each change of position. */
+  function spread(a, b, opts = {}) {
+    const window = opts.window ?? 252, corrWindow = opts.corrWindow ?? 60, entry = opts.entry ?? 2, exit = opts.exit ?? 0.5;
+    const cost = (opts.costBps ?? 5) / 10000;
+    const [A, B] = align([a, b]);
+    const n = A.length;
+    const lr = A.map((p, i) => Math.log(p.value / B[i].value));
+    const { m, sd } = rollingMeanStd(lr, window);
+    const z = lr.map((x, i) => (isNaN(m[i]) || !sd[i] ? NaN : (x - m[i]) / sd[i]));
+    const ra = returns(A).map((x) => x.r), rb = returns(B).map((x) => x.r);
+    const ma = mean(ra), mb = mean(rb);
+    let cov = 0, vb = 0;
+    for (let i = 0; i < ra.length; i++) { cov += (ra[i] - ma) * (rb[i] - mb); vb += (rb[i] - mb) ** 2; }
+    const beta = cov / vb;
+    const corr = new Array(n).fill(NaN);
+    for (let i = corrWindow; i < n; i++) corr[i] = correlation(ra.slice(i - corrWindow, i), rb.slice(i - corrWindow, i));
+    const pos = new Array(n).fill(0);
+    let cur = 0;
+    for (let i = 0; i < n; i++) {
+      if (!isNaN(z[i])) {
+        if (cur === 0 && z[i] > entry) cur = -1;
+        else if (cur === 0 && z[i] < -entry) cur = 1;
+        else if (cur !== 0 && Math.abs(z[i]) < exit) cur = 0;
+      }
+      pos[i] = cur;
+    }
+    const eq = [{ date: A[0].date, value: 1 }];
+    let trades = 0, inMkt = 0;
+    for (let i = 1; i < n; i++) {
+      const p = pos[i - 1], pp = i >= 2 ? pos[i - 2] : 0;
+      const turn = Math.abs(p - pp);
+      if (p !== pp && p !== 0) trades++;
+      if (p) inMkt++;
+      const r = p * (A[i].value / A[i - 1].value - B[i].value / B[i - 1].value);
+      eq.push({ date: A[i].date, value: eq[i - 1].value * (1 + r) * (1 - turn * 2 * cost) });
+    }
+    return {
+      dates: A.map((p) => p.date), ratio: A.map((p, i) => p.value / B[i].value),
+      rel: A.map((p, i) => (p.value / A[0].value) / (B[i].value / B[0].value) - 1),
+      logRatio: lr, mean: m, z, beta, hedged: A.map((p, i) => Math.log(p.value / A[0].value) - beta * Math.log(B[i].value / B[0].value)),
+      corr, position: pos, equity: eq, trades, timeInMarket: inMkt / Math.max(1, n - 1),
+    };
+  }
+
+  /* Wilder's relative strength index over n days. */
+  function rsiSeries(vals, n = 14) {
+    const out = new Array(vals.length).fill(NaN);
+    let g = 0, l = 0;
+    for (let i = 1; i < vals.length; i++) {
+      const d = vals[i] - vals[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0);
+      if (i <= n) { g += up / n; l += dn / n; if (i === n) out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l); continue; }
+      g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n;
+      out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+    }
+    return out;
+  }
+
+  /* Event study. `events` are indices into `series` (the event is known at that day's close). Forward return over h
+   * trading days runs from the event day's close to the close h days later. Events closer than `gap` trading days to
+   * the previous kept event are dropped, so one episode counts once. The baseline is every day with h days ahead. */
+  function eventStudy(series, events, horizons = [1, 5, 20, 60, 120], gap = 20) {
+    const kept = [];
+    for (const i of events.slice().sort((x, y) => x - y)) if (!kept.length || i - kept[kept.length - 1] >= gap) kept.push(i);
+    const v = series.map((p) => p.value);
+    const summ = (arr) => {
+      const s = arr.filter((x) => isFinite(x)).sort((x, y) => x - y);
+      return { n: s.length, mean: mean(s), median: s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : NaN,
+        positive: s.length ? s.filter((x) => x > 0).length / s.length : NaN, worst: s[0], best: s[s.length - 1] };
+    };
+    const table = horizons.map((h) => {
+      const ev = kept.filter((i) => i + h < v.length).map((i) => v[i + h] / v[i] - 1);
+      const base = [];
+      for (let i = 0; i + h < v.length; i++) base.push(v[i + h] / v[i] - 1);
+      return { h, event: summ(ev), base: summ(base), values: ev };
+    });
+    return { events: kept, table };
+  }
+
+  /* Event finders, each returning indices where the condition first becomes true (past data only). */
+  const conditions = {
+    drop: (s, days, pct) => { const out = []; let was = false; for (let i = days; i < s.length; i++) { const now = s[i].value / s[i - days].value - 1 <= -pct / 100; if (now && !was) out.push(i); was = now; } return out; },
+    rise: (s, days, pct) => { const out = []; let was = false; for (let i = days; i < s.length; i++) { const now = s[i].value / s[i - days].value - 1 >= pct / 100; if (now && !was) out.push(i); was = now; } return out; },
+    drawdown: (s, pct) => { const out = []; let peak = -Infinity, was = false; for (let i = 0; i < s.length; i++) { peak = Math.max(peak, s[i].value); const now = s[i].value / peak - 1 <= -pct / 100; if (now && !was) out.push(i); was = now; } return out; },
+    crossAbove: (s, n) => { const m = smaSeries(s.map((p) => p.value), n), out = []; for (let i = n; i < s.length; i++) if (s[i - 1].value <= m[i - 1] && s[i].value > m[i]) out.push(i); return out; },
+    crossBelow: (s, n) => { const m = smaSeries(s.map((p) => p.value), n), out = []; for (let i = n; i < s.length; i++) if (s[i - 1].value >= m[i - 1] && s[i].value < m[i]) out.push(i); return out; },
+    rsiBelow: (s, level, n = 14) => { const r = rsiSeries(s.map((p) => p.value), n), out = []; for (let i = 1; i < s.length; i++) if (r[i - 1] >= level && r[i] < level) out.push(i); return out; },
+    rsiAbove: (s, level, n = 14) => { const r = rsiSeries(s.map((p) => p.value), n), out = []; for (let i = 1; i < s.length; i++) if (r[i - 1] <= level && r[i] > level) out.push(i); return out; },
+    // Another series (for example the VIX) crossing above or below a level; dates are matched to `s`.
+    otherAbove: (s, other, level) => { const m = new Map(other.map((p) => [p.date, p.value])), out = []; let prev = null; for (let i = 0; i < s.length; i++) { const x = m.get(s[i].date); if (x === undefined) continue; if (prev !== null && prev <= level && x > level) out.push(i); prev = x; } return out; },
+    otherBelow: (s, other, level) => { const m = new Map(other.map((p) => [p.date, p.value])), out = []; let prev = null; for (let i = 0; i < s.length; i++) { const x = m.get(s[i].date); if (x === undefined) continue; if (prev !== null && prev >= level && x < level) out.push(i); prev = x; } return out; },
+  };
+
+  /* Momentum rotation: at each month end, rank the assets by their return since the month end `lookback` months earlier and hold the
+   * top `top` in equal weight for the next month. With `absolute`, an asset is held only if its own return is above the
+   * T-bill return over the lookback (else its share earns the T-bill). Benchmark: equal weight in all, monthly. */
+  function rotation(seriesList, names, { lookback = 12, top = 1, absolute = false, rf = null } = {}) {
+    const al = align(seriesList);
+    const dates = al[0].map((p) => p.date);
+    const n = dates.length, k = al.length;
+    const rfAt = rfLookup(rf);
+    const monthEnd = (i) => i === n - 1 || dates[i + 1].slice(0, 7) !== dates[i].slice(0, 7);
+    const ends = []; // month-end indices seen so far; the lookback return runs from the month end `lookback` months earlier
+    let hold = null; // array of weights per asset, cash = 1 - sum
+    const eq = [{ date: dates[0], value: 1 }], bm = [{ date: dates[0], value: 1 }];
+    const picks = [];
+    let bmHold = new Array(k).fill(1 / k);
+    for (let i = 1; i < n; i++) {
+      const rets = al.map((s) => s[i].value / s[i - 1].value - 1);
+      const rfd = rfAt(dates[i]);
+      let r = 0;
+      if (hold) { const cash = 1 - hold.reduce((x, y) => x + y, 0); r = hold.reduce((acc, w, j) => acc + w * rets[j], 0) + cash * rfd; }
+      eq.push({ date: dates[i], value: eq[i - 1].value * (1 + r) });
+      let bv = 0; bmHold = bmHold.map((w, j) => { const x = w * (1 + rets[j]); bv += x; return x; });
+      bm.push({ date: dates[i], value: bv });
+      if (monthEnd(i)) {
+        bmHold = new Array(k).fill(bv / k);
+        ends.push(i);
+        const j0 = ends.length > lookback ? ends[ends.length - 1 - lookback] : -1;
+        if (j0 >= 0) {
+          const tr = al.map((s) => s[i].value / s[j0].value - 1);
+          let rfCum = 1; for (let q = j0 + 1; q <= i; q++) rfCum *= 1 + rfAt(dates[q]);
+          const order = tr.map((x, j) => [x, j]).sort((x, y) => y[0] - x[0]).slice(0, top);
+          hold = new Array(k).fill(0);
+          const chosen = [];
+          order.forEach(([x, j]) => { if (!absolute || x > rfCum - 1) { hold[j] = 1 / top; chosen.push(names[j]); } });
+          picks.push({ date: dates[i], held: chosen.length ? chosen.join(", ") : "cash", returns: tr });
+        }
+      }
+    }
+    const start = picks.length ? picks[0].date : dates[0];
+    const trim = (s) => { const t = s.filter((p) => p.date >= start); return t.map((p) => ({ date: p.date, value: p.value / t[0].value })); };
+    return { equity: trim(eq), benchmark: trim(bm), picks, start };
+  }
+
+  /* Rolling statistics over `w` trading days: annualised return, volatility, Sharpe (over the T-bill), and beta and
+   * correlation against a benchmark. Each value uses the w days ending that day. */
+  function rollingStats(series, w = 252, opts = {}) {
+    const rf = rfLookup(opts.rf);
+    const rs = returns(series);
+    const bmap = opts.bench ? new Map(returns(opts.bench).map((x) => [x.date, x.r])) : null;
+    const out = [];
+    for (let i = w; i <= rs.length; i++) {
+      const win = rs.slice(i - w, i);
+      const r = win.map((x) => x.r), ex = win.map((x) => x.r - rf(x.date));
+      const row = { date: win[win.length - 1].date, ret: Math.pow(series[i].value / series[i - w].value, 252 / w) - 1, vol: std(r) * Math.sqrt(252), sharpe: (mean(ex) / std(ex)) * Math.sqrt(252) };
+      if (bmap) {
+        const pairs = win.filter((x) => bmap.has(x.date)).map((x) => [x.r, bmap.get(x.date)]);
+        if (pairs.length > 20) {
+          const a = pairs.map((p) => p[0]), b = pairs.map((p) => p[1]);
+          const ma = mean(a), mb = mean(b);
+          let cov = 0, vb = 0; for (let j = 0; j < a.length; j++) { cov += (a[j] - ma) * (b[j] - mb); vb += (b[j] - mb) ** 2; }
+          row.beta = cov / vb; row.corr = correlation(a, b);
+        }
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  const api = { returns, mean, std, cagr, stats, drawdowns, periodReturns, rolling, align, correlation, seasonality, backtest, portfolio, earningsReaction, smaSeries,
+    spread, rsiSeries, eventStudy, conditions, rotation, rollingStats };
   root.QA = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
