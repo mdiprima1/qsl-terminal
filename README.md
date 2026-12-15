@@ -1,10 +1,14 @@
 # QSL Terminal
 
-QSL Terminal is a keyboard-driven market terminal that runs in your browser on your own EODHD data subscription. You type a symbol and a function, press Enter, and a panel shows quotes, charts, fundamentals, news, calendars, rates, macro data or a research screen. Four panels sit side by side, and the home screen gives a cross-asset market overview.
+QSL Terminal is a free, open-source, self-hosted market terminal that runs in your browser on your own EODHD API key. You type a symbol and a function, press Enter, and a panel shows quotes, charts, fundamentals, news, calendars, rates, macro data or a research screen. Four panels sit side by side, in the manner of professional market terminals such as Bloomberg's, and the home screen gives a cross-asset market overview. The server is Python (FastAPI); the page is plain JavaScript with no build step.
 
 Quant Strategy Lab (QSL) built it on 14 and 15 December 2026 and publishes it under the MIT licence, so you can copy, run and change it.
 
 ![The four-panel home screen: cross-asset overview, US movers, futures prices and the next two days of releases and earnings](docs/screenshot.png)
+
+**Keywords:** market terminal, financial data, EODHD API, stock market dashboard, quantitative finance, backtesting, portfolio analysis, self-hosted, FastAPI, JavaScript.
+
+Project page: https://mdiprima1.github.io/qsl-terminal/ · Summary for AI models: [docs/llms.txt](docs/llms.txt)
 
 ## What it does
 
