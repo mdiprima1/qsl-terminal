@@ -164,3 +164,110 @@ def test_earnings_reaction_windows():
     assert got[1]["reaction"] == pytest.approx(99 / 110 - 1)  # 6 Jan close to 7 Jan close
     assert got[2]["reaction"] == pytest.approx(-0.01)         # 5 Jan close to 7 Jan close
     assert len(got) == 3                                      # a Sunday report before the first close has no prior day
+
+
+# ---- version 1.2: spread, RSI, event study, conditions, rotation, rolling statistics ----
+
+def test_spread_matches_python():
+    a, b = series(seed=21, n=900), series(seed=22, n=900, drift=0.0002)
+    va, vb = [p["value"] for p in a], [p["value"] for p in b]
+    w, entry, ex, cost = 120, 2.0, 0.5, 5 / 10000
+    lr = [math.log(x / y) for x, y in zip(va, vb)]
+    z = []
+    for i in range(len(lr)):
+        if i < w - 1:
+            z.append(float("nan")); continue
+        win = lr[i - w + 1:i + 1]; m = sum(win) / w
+        sd = math.sqrt(sum((x - m) ** 2 for x in win) / (w - 1)); z.append((lr[i] - m) / sd)
+    pos, cur = [], 0
+    for x in z:
+        if not math.isnan(x):
+            if cur == 0 and x > entry: cur = -1
+            elif cur == 0 and x < -entry: cur = 1
+            elif cur != 0 and abs(x) < ex: cur = 0
+        pos.append(cur)
+    eq = 1.0
+    for i in range(1, len(va)):
+        p, pp = pos[i - 1], pos[i - 2] if i >= 2 else 0
+        eq *= (1 + p * (va[i] / va[i - 1] - vb[i] / vb[i - 1])) * (1 - abs(p - pp) * 2 * cost)
+    ra = [va[i] / va[i - 1] - 1 for i in range(1, len(va))]; rb = [vb[i] / vb[i - 1] - 1 for i in range(1, len(vb))]
+    ma, mb = sum(ra) / len(ra), sum(rb) / len(rb)
+    beta = sum((x - ma) * (y - mb) for x, y in zip(ra, rb)) / sum((y - mb) ** 2 for y in rb)
+    got = run_js("QA.spread(D.a, D.b, {window: 120})", {"a": a, "b": b})
+    assert got["equity"][-1]["value"] == pytest.approx(eq, rel=1e-9)
+    assert got["beta"] == pytest.approx(beta, rel=1e-9)
+    assert got["z"][500] == pytest.approx(z[500], rel=1e-9)
+    assert got["position"] == pos
+
+
+def test_rsi_matches_wilder():
+    vals = [p["value"] for p in series(seed=4, n=300)]
+    n, g, l, rsi = 14, 0.0, 0.0, []
+    for i in range(1, len(vals)):
+        d = vals[i] - vals[i - 1]; up, dn = max(d, 0), max(-d, 0)
+        if i <= n:
+            g += up / n; l += dn / n
+            if i == n: rsi.append((i, 100 - 100 / (1 + g / l)))
+            continue
+        g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n
+        rsi.append((i, 100 - 100 / (1 + g / l)))
+    got = run_js("QA.rsiSeries(D, 14)", vals)
+    for i, v in rsi[::25]:
+        assert got[i] == pytest.approx(v, rel=1e-9)
+
+
+def test_event_study_forward_returns_and_declustering():
+    s = series(seed=8, n=600)
+    v = [p["value"] for p in s]
+    events = [100, 105, 130, 400]  # 105 is within 20 days of 100 and is dropped
+    got = run_js("QA.eventStudy(D.s, D.e, [5, 20], 20)", {"s": s, "e": events})
+    assert got["events"] == [100, 130, 400]
+    want = [v[i + 20] / v[i] - 1 for i in (100, 130, 400)]
+    t20 = got["table"][1]
+    assert t20["event"]["mean"] == pytest.approx(sum(want) / 3, rel=1e-9)
+    base = [v[i + 20] / v[i] - 1 for i in range(len(v) - 20)]
+    assert t20["base"]["n"] == len(base) and t20["base"]["mean"] == pytest.approx(sum(base) / len(base), rel=1e-9)
+
+
+def test_conditions_on_known_paths():
+    s = [{"date": f"2020-01-{d:02d}", "value": x} for d, x in enumerate([100, 100, 94, 93, 99, 100, 80, 79, 85, 101, 102], start=1)]
+    assert run_js("QA.conditions.drop(D, 1, 5)", s) == [2, 6]          # first day of each 1-day fall of 5% or more
+    assert run_js("QA.conditions.drawdown(D, 15)", s) == [6]           # 80 is 20% below the 100 peak
+    vix = [{"date": p["date"], "value": x} for p, x in zip(s, [15, 18, 31, 35, 28, 25, 32, 20, 20, 20, 20])]
+    assert run_js("QA.conditions.otherAbove(D.s, D.v, 30)", {"s": s, "v": vix}) == [2, 6]
+
+
+def test_rotation_matches_python():
+    names = ["A", "B", "C"]
+    ss = [series(seed=31 + k, n=800, drift=0.0001 * k) for k in range(3)]
+    dates = [p["date"] for p in ss[0]]
+    vals = [[p["value"] for p in s] for s in ss]
+    look = 3
+    hold, eq, start, ends = None, [1.0], None, []
+    for i in range(1, len(dates)):
+        r = sum(w * (vals[k][i] / vals[k][i - 1] - 1) for k, w in enumerate(hold)) if hold else 0.0
+        eq.append(eq[-1] * (1 + r))
+        if i == len(dates) - 1 or dates[i + 1][:7] != dates[i][:7]:
+            ends.append(i)
+            j0 = ends[-1 - look] if len(ends) > look else -1
+            if j0 >= 0:
+                tr = [vals[k][i] / vals[k][j0] - 1 for k in range(3)]
+                best = max(range(3), key=lambda k: tr[k])
+                hold = [1.0 if k == best else 0.0 for k in range(3)]
+                start = start or i
+    want = eq[-1] / eq[start]
+    got = run_js("QA.rotation(D.s, D.n, {lookback: 3, top: 1})", {"s": ss, "n": names})
+    assert got["equity"][-1]["value"] == pytest.approx(want, rel=1e-9)
+
+
+def test_rolling_stats_window():
+    s = series(seed=12, n=400)
+    v = [p["value"] for p in s]
+    w = 100
+    r = [v[i] / v[i - 1] - 1 for i in range(1, len(v))][-w:]
+    m = sum(r) / w; sd = math.sqrt(sum((x - m) ** 2 for x in r) / (w - 1))
+    got = run_js("QA.rollingStats(D, 100)", s)
+    last = got[-1]
+    assert last["vol"] == pytest.approx(sd * math.sqrt(252), rel=1e-9)
+    assert last["ret"] == pytest.approx((v[-1] / v[-1 - w]) ** (252 / w) - 1, rel=1e-9)
+    assert last["sharpe"] == pytest.approx(m / sd * math.sqrt(252), rel=1e-9)

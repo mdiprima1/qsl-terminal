@@ -197,7 +197,8 @@ def test_a_slow_screen_does_not_overwrite_a_newer_one(page):
 
 def test_research_screens_render(page):
     page.click("[data-layout='1']")
-    for cmd in ["SPY STATS", "BT SPY SMA 200", "CORR SPY TLT GLD", "SPY SEAS", "PORT SPY 60 TLT 40"]:
+    for cmd in ["SPY STATS", "BT SPY SMA 200", "CORR SPY TLT GLD", "SPY SEAS", "PORT SPY 60 TLT 40",
+                "SPRD SPY QQQ", "EVT SPY DROP 5 10", "EVT SPY WHEN VIX.INDX ABOVE 30", "ROT SPY EFA TLT GLD", "SPY ROLL"]:
         p = run(page, cmd, wait=2.5)
         assert p.locator(".pbody .err").count() == 0, cmd
         assert p.locator(".pbody table").count() + p.locator(".pbody canvas").count() > 0, cmd

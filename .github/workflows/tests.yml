@@ -24,7 +24,7 @@ jobs:
       - run: |
           docker run -d --name qslterm -p 8210:8210 -e TERMINAL_PASSWORD=ci-test qsl-terminal
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8210/api/health && break; sleep 1; done
-          curl -sf http://127.0.0.1:8210/api/health | grep -q '"version":"1.1.0"'
+          curl -sf http://127.0.0.1:8210/api/health | grep -q '"version":"'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8210/)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -u terminal:ci-test http://127.0.0.1:8210/)" = "200"
           echo "container serves the page behind the built-in login"

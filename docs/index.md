@@ -13,6 +13,22 @@ QSL Terminal is a free, open-source market terminal that runs in your browser on
 
 ## Screenshots
 
+**`SPRD SPY QQQ` — price ratio, z-score with entry and exit bands, and a mean-reversion backtest**
+
+![SPY against QQQ spread](screenshots/pair-spread.png)
+
+**`EVT SPY WHEN VIX.INDX ABOVE 30` — SPY's returns after the VIX crossed above 30, against all days**
+
+![Event study](screenshots/event-study.png)
+
+**`ROT SPY EFA EEM TLT GLD LB 6 TOP 2 ABS` — momentum rotation with the ranking at each month end**
+
+![Momentum rotation](screenshots/momentum-rotation.png)
+
+**`SPY ROLL` — rolling 1-year return, volatility and Sharpe ratio**
+
+![Rolling statistics](screenshots/rolling-statistics.png)
+
 **`NVDA DES` — company profile, key figures, valuation, ownership, analyst ratings and identifiers**
 
 ![company profile, key figures, valuation, ownership, analyst ratings and identifiers](screenshots/company-description.png)
