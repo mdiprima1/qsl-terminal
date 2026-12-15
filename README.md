@@ -1,0 +1,102 @@
+# QSL Terminal
+
+QSL Terminal is a keyboard-driven market terminal that runs in your browser on your own EODHD data subscription. You type a symbol and a function, press Enter, and a panel shows quotes, charts, fundamentals, news, calendars, rates, macro data or a research screen. Four panels sit side by side, and the home screen gives a cross-asset market overview.
+
+Quant Strategy Lab (QSL) built it on 14 and 15 December 2026 and publishes it under the MIT licence, so you can copy, run and change it.
+
+![The four-panel home screen: cross-asset overview, US movers, futures prices and the next two days of releases and earnings](docs/screenshot.png)
+
+## What it does
+
+- **Market overview.** About 50 markets on one screen: stock indices, volatility, government bond yields, credit, currencies, commodities and crypto, each with the 1-day, 1-month and year-to-date change.
+- **Every data set in the EODHD All-In-One plan.** End-of-day, intraday and live prices, fundamentals, financial statements, earnings, dividends, insider trades, SEC filings, news and sentiment, economic and earnings calendars, US Treasury and central-bank rates, government bonds, credit and sovereign risk, commodities, property prices, macro indicators, a stock screener and more. Type `DATA` in the terminal for the full list of 47 data sets and the command for each.
+- **Comparisons.** Countries on one World Bank indicator (`CCMP`), stocks on 17 key figures with industry peers (`RV`), and total returns with the compound annual growth rate (`COMP`).
+- **Research tools.** Risk and return statistics (`STATS`), correlation tables (`CORR`), seasonality (`SEAS`), a quick rule test against buy and hold (`BT`), rebalanced portfolios (`PORT`) and the price reaction to earnings (`ERX`).
+- **Live streaming.** Trades for US stocks, currencies and crypto through EODHD's WebSocket feeds (`LIVE`).
+- **Futures panel.** Futures and live CFD prices from TradingView's free widgets, for display only (`FUT`).
+- **Export and idea log.** Every panel exports its tables to a CSV file and its charts to a PNG image, each labelled with source, asset, period and unit. The pencil button saves a research idea together with the screen it came from (`IDEAS`).
+
+Your EODHD key stays on the server. The browser sends every data request to the terminal's own server, which checks the request against a list of allowed EODHD endpoints, adds the key, caches the answer and passes it back.
+
+## What you need
+
+- An [EODHD](https://eodhd.com) API key. The All-In-One plan unlocks every screen. A smaller plan runs the screens its data covers, and a screen whose data your plan does not include says so.
+- Python 3.10 or newer.
+- A current browser. It was tested in Chromium, the engine behind Chrome; QSL also uses it in Safari.
+
+## Run it on your computer
+
+```bash
+git clone https://github.com/mdiprima1/qsl-terminal.git
+cd qsl-terminal
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env          # then put your EODHD key in .env
+.venv/bin/uvicorn terminal.app:app --port 8210
+```
+
+Open http://localhost:8210 and type `HELP`.
+
+## How to use it
+
+- Type a symbol and a function, then press Enter: `AAPL GP` draws Apple's price chart. US stocks need no suffix; other markets take EODHD's exchange code, for example `VOD.LSE`, `GSPC.INDX`, `EURUSD.FOREX` or `BTC-USD.CC`.
+- Type a market screen on its own: `WEI` lists world stock indices, `YCRV` draws the US Treasury yield curve.
+- Click any line in a table to open the detail behind it. The ◀ button on a panel steps back, and clicking QSL TERMINAL at the top left returns all four panels to the overview.
+- Ctrl+1 to Ctrl+4 select a panel, Ctrl+M enlarges the selected panel, and Ctrl+F switches to full screen.
+- Every line of `HELP` runs its command when clicked.
+
+The full list of commands, with examples, is in [docs/commands.md](docs/commands.md).
+
+## How the figures are calculated
+
+The research screens compute their figures in the browser from EODHD's dividend-adjusted daily closes. The rules are written once, at the top of [terminal/static/analytics.js](terminal/static/analytics.js):
+
+- The compound annual growth rate (CAGR) uses calendar days: (end ÷ start)^(365.25 ÷ days) − 1.
+- Volatility is the standard deviation of daily returns, annualised with √252.
+- The Sharpe and Sortino ratios use returns above the 3-month US Treasury bill rate.
+- Maximum drawdown (MaxDD) is the largest fall from a previous peak.
+- `BT` acts on each signal at the next day's close, earns the Treasury bill rate while out of the market and charges 5 basis points (hundredths of a percentage point) per switch unless you set `COST`.
+
+The tests in [tests/test_analytics.py](tests/test_analytics.py) compare each of these functions with an independent Python calculation. They agree to within one part in a billion.
+
+`BT` is a quick screen of an idea on daily data. It is a backtest with simplified costs and execution, and it does not replace a full backtest.
+
+## Put it on a server
+
+The terminal itself has no login. Anyone who can open its address can use your EODHD calls. On a server, put it behind a login, for example nginx with basic authentication. [docs/deploy.md](docs/deploy.md) gives a tested nginx configuration, including the settings the live stream needs, and a systemd service file.
+
+## Tests
+
+```bash
+.venv/bin/pip install pytest
+.venv/bin/python -m pytest -q
+```
+
+The analytics tests need Node.js and are skipped without it. GitHub Actions runs the whole suite on every push.
+
+## Limits
+
+- Prices for US stocks are delayed about 15 minutes, as EODHD supplies them. The live stream covers US trades on Cboe EDGX, not the consolidated tape.
+- EODHD sells US options data and S&P / Dow Jones index data separately; the terminal does not include them.
+- EODHD carries no futures. The futures panel shows TradingView's widget, and TradingView's free widgets do not show US exchange futures, so US markets appear as broker CFD prices. A CFD, or contract for difference, is a broker contract that tracks the market price. These prices are for display only; no other screen can calculate with them.
+- World Bank government-debt data is sparse: on 15 December 2026 EODHD returned no values for Japan, France, China or Greece.
+
+## Project layout
+
+```
+terminal/app.py              the server: EODHD proxy, cache, live stream relay, idea log
+terminal/static/index.html   the page
+terminal/static/terminal.js  every screen and command
+terminal/static/analytics.js the research calculations
+terminal/static/vendor/      TradingView Lightweight Charts 4.2.3
+tests/                       server tests and the analytics checks
+docs/                        command reference and deployment guide
+```
+
+## Licence and data
+
+The code is released under the [MIT licence](LICENSE). The bundled TradingView Lightweight Charts library is under the Apache 2.0 licence; see [NOTICE](NOTICE).
+
+The licence covers this code only. Market data belongs to its providers and is used under your own agreements with them: EODHD for everything except the futures panel, and TradingView's widget terms for the futures panel.
+
+QSL Terminal is an information tool. It gives no investment advice.

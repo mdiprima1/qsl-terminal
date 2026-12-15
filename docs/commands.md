@@ -1,0 +1,103 @@
+# QSL Terminal commands
+
+A command is typed into a panel's command line and runs when you press Enter. There are two kinds:
+
+- **Security functions** take a symbol first: `AAPL DES`, `MSFT GP 5Y`.
+- **Market screens** stand alone or take a list: `WEI`, `CORR SPY TLT GLD`.
+
+Symbols follow EODHD's codes. US stocks and ETFs need no suffix (`AAPL`, `SPY`). Other markets take an exchange code: `VOD.LSE`, `SAP.XETRA`, `GSPC.INDX` (indices), `EURUSD.FOREX`, `BTC-USD.CC` (crypto), `US10Y.GBOND` (government bonds), `EURIBOR3M.MONEY` (money market). `SRCH` finds a code by name, and `EXCH` lists the exchanges.
+
+Where a command takes a period, use `1M 3M 6M YTD 1Y 2Y 5Y 10Y MAX` for charts and `1Y 3Y 5Y 10Y 20Y MAX` for the research tools.
+
+## Security functions
+
+| Command | What it shows |
+|---|---|
+| `AAPL DES` | Profile, key figures, valuation, trading data, analyst ratings, dividends, identifiers, logo; ETF and mutual-fund data where they apply |
+| `AAPL QR` | Extended US quote: bid, ask, sizes and every field EODHD supplies |
+| `AAPL GP [period]` | Daily candlestick chart with the 50-day and 200-day averages and volume |
+| `AAPL GIP [1M\|5M\|1H]` | Intraday chart. Recent history plus the current session's minute bars from the live feed |
+| `AAPL STATS [period]` | Return, risk and risk-adjusted figures, rolling returns, calendar years, price and drawdown chart |
+| `AAPL SEAS [period]` | Average return by calendar month and by weekday |
+| `AAPL TECH [indicator] [period length]` | Technical indicators computed by EODHD: SMA, EMA, WMA, BBANDS, SAR, RSI, MACD, STOCH, STOCHRSI, ATR, ADX, CCI, WILLR, STDDEV, VOLAT, SLOPE, BETA, AVGVOL |
+| `AAPL HP [period]` | Table of daily prices |
+| `AAPL HMC` | History of the company's total market value |
+| `AAPL FA [IS\|BS\|CF] [A\|Q]` | Income statement, balance sheet or cash flow, annual or quarterly |
+| `AAPL EE` | Reported earnings per share, estimates and estimate trends |
+| `AAPL ERX [period]` | Price reaction to each earnings report, overall and for beats and misses |
+| `AAPL DVD` | Dividends and splits |
+| `AAPL CN` | Company news with a sentiment score per article |
+| `AAPL SENT` | Daily news sentiment and the most weighted words in recent news |
+| `AAPL INS` | Insider transactions |
+| `AAPL HDS` | Institutional and fund holders |
+| `AAPL SEC [10K\|10Q\|8K]` | SEC filings |
+| `AAPL CONG` | Trades in the stock by members of the US Congress |
+| `AAPL TCK` | Every trade in the first minute after the open on the latest day with tick data |
+| `GSPC.INDX MEMB` | Index members and weights |
+
+## Market screens
+
+| Command | What it shows |
+|---|---|
+| `HOME` | The four-panel overview; clicking QSL TERMINAL at the top left does the same |
+| `MKT` | About 50 markets across asset classes with 1-day, 1-month and year-to-date change |
+| `MOVERS` | US stocks over $10 billion: biggest gainers and losers, breadth, sectors |
+| `DAY` | The next two days: key economic releases, earnings from the 200 largest US companies, headlines |
+| `FUT [code]` | Futures and CFD prices from TradingView's widget; `FUT WTI` opens one chart |
+| `WEI`, `FX`, `CRYPTO`, `XA`, `SECT` | Monitors: world indices, currencies, crypto, cross-asset ETFs, US sector ETFs |
+| `LIVE [symbols]` | Streaming prices for up to 20 US stocks, currencies or crypto |
+| `YCRV [REAL]` | US Treasury yield curve, nominal or inflation-protected, with 1-week, 1-month and 1-year changes |
+| `GOVT [2Y\|5Y\|10Y\|30Y]` | Government bond yields by country |
+| `RATES` | Central-bank policy rates, SOFR and other overnight rates, funding spreads, money-market rates, Treasury bills |
+| `CREDIT` | US corporate credit: distress index, high-grade bond yields, credit default swap market |
+| `SOV` | Sovereign credit ratings, default spreads and country risk premiums |
+| `CMDTY [code] [DAILY\|WEEKLY\|MONTHLY]` | Commodity prices |
+| `MACRO [ISO3]` | Annual World Bank indicators for one country, for example `MACRO DEU` |
+| `CCMP [indicator] [group or codes] [10Y\|20Y\|40Y\|ALL]` | One indicator across countries. Groups: G7, G20, EU, ASIA, BRICS, LATAM, GULF |
+| `REAL [code]` | Residential property prices by country |
+| `ECO [country]` | Economic calendar |
+| `ERN [symbol]` | Earnings calendar, or one company's report dates |
+| `IPO` | IPO calendar |
+| `CACT [exchange]` | Corporate actions: the day's splits and dividends, and the splits calendar |
+| `TOP [tag]` (also `N`) | Latest market news, or news with a tag |
+| `CONG` | Latest trades by members of Congress |
+| `EQS` | Stock screener |
+| `RV symbols` | Up to 12 stocks side by side on 17 figures with the group median; `RV NVDA` adds its largest industry peers |
+| `COMP symbols [period]` | Total return of up to 8 symbols, rebased to 100, with each one's compound annual growth rate |
+| `CORR symbols [period]` | Correlation table of daily returns, up to 15 symbols |
+| `BT symbol rule [period] [COST bps]` | Quick rule test against buy and hold. Rules: `SMA n`, `SMAX fast slow`, `MOM months` |
+| `PORT symbol weight ... [M\|Q\|A] [period]` | Weighted portfolio rebalanced monthly, quarterly or yearly |
+| `ERX symbols [period]` | Price reaction to earnings across up to 12 companies |
+| `CBOE [code]` | Cboe Europe indices and their members |
+| `EXCH [code] [SYMBOLS\|DELISTED]` | Exchanges, trading hours, holidays, listed and delisted symbols |
+| `RENAME` | US ticker changes |
+| `IDM code` | Identifier lookup: ISIN, CUSIP, FIGI, LEI, CIK |
+| `SANC [name]` | US Treasury sanctions lists |
+| `SRCH name` | Find a symbol by name, code or ISIN |
+| `API path` | Any allowed EODHD endpoint, shown as raw data, for example `API fundamentals/MSFT.US` |
+| `DATA` | Every data set and the command that shows it |
+| `IDEAS [DONE\|DROPPED\|ALL]` | Research ideas saved with the pencil button |
+| `WL ADD symbols`, `WL DEL symbols`, `WL RESET` | Edit the watchlist at the top |
+| `LAYOUT 1\|2\|4` | Number of panels |
+| `HELP` | Every command; click a line to run it |
+
+## Panel buttons
+
+| Button | Action |
+|---|---|
+| ✎ | Save a research idea with the current command |
+| ⇩ | Export the panel: tables to CSV, charts to PNG, labelled with source, asset, period and unit |
+| ⤢ | Enlarge the panel to the whole window, or restore the layout (Ctrl+M) |
+| ◀ | Return to the panel's previous screen |
+| ↻ | Reload the screen |
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| Enter | Run the command |
+| Escape | Restore the current command in the command line |
+| Ctrl+1 to Ctrl+4 | Select a panel |
+| Ctrl+M | Enlarge or restore the selected panel |
+| Ctrl+F | Full screen |
+| Any letter | Start typing a command in the selected panel |

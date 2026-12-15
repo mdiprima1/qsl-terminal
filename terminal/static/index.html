@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QSL Terminal</title>
+<link rel="stylesheet" href="static/terminal.css">
+</head>
+<body>
+<header id="top">
+  <div id="brand" title="Market overview: four panels. Click a line to drill down, ◀ to go back, here to return.">QSL<span>TERMINAL</span></div>
+  <div id="strip" title="Watchlist. Edit with WL ADD SYMBOL or WL DEL SYMBOL."></div>
+  <div id="status">
+    <span id="usage" title="EODHD calls used today, out of the daily limit"></span>
+    <span id="clock"></span>
+    <span class="layout-btns">
+      <button data-layout="1" title="One panel">1</button>
+      <button data-layout="2" title="Two panels">2</button>
+      <button data-layout="4" title="Four panels">4</button>
+    </span>
+    <button id="fs" title="Full screen (Ctrl+F). Escape leaves it.">&#x26F6; Full screen</button>
+  </div>
+</header>
+<main id="grid" class="layout-4"></main>
+<footer id="foot">
+  Type a symbol and a function, for example <b>AAPL GP</b>, then Enter. <b>HELP</b> lists every function.
+  Ctrl+1 to Ctrl+4 move between panels; Ctrl+M enlarges a panel; Ctrl+F is full screen. Prices from EODHD; US stock quotes are delayed about 15 minutes.
+</footer>
+<template id="panel-tpl">
+  <section class="panel">
+    <div class="cmdbar">
+      <span class="pnum"></span>
+      <input class="cmd" spellcheck="false" autocomplete="off" placeholder="SYMBOL FUNCTION &lt;GO&gt;">
+      <button class="idea" title="Save a research idea about this screen">&#x270E;</button>
+      <button class="exp" title="Export this screen: tables to a spreadsheet file, charts to an image, with source, asset, period and unit">&#x21E9;</button>
+      <button class="max" title="Enlarge this panel to the whole window (Ctrl+M); click again to restore">&#x2922;</button>
+      <button class="back" title="Previous screen">&#9664;</button>
+      <button class="refresh" title="Reload this screen">&#8635;</button>
+    </div>
+    <div class="ptitle"></div>
+    <div class="pbody"></div>
+  </section>
+</template>
+<script src="static/vendor/lightweight-charts.js"></script>
+<script src="static/analytics.js"></script>
+<script src="static/terminal.js"></script>
+</body>
+</html>

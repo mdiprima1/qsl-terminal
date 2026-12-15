@@ -1,0 +1,15 @@
+[Unit]
+Description=QSL Terminal (EODHD market terminal)
+After=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/qsl-terminal
+Environment=TERMINAL_KEY_FILE=/opt/qsl-terminal/.env
+Environment=TERMINAL_DATA_DIR=/opt/qsl-terminal/data
+ExecStart=/opt/qsl-terminal/.venv/bin/python -m uvicorn terminal.app:app --host 127.0.0.1 --port 8210
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
