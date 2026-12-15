@@ -265,7 +265,7 @@ function hintsUpdate(P) {
   } else {
     def = QF.defFor(done.concat(partial ? [partial] : [])) || QF.defFor(done);
     if (def) {
-      const r = QF.parse(val) || { v: {} };
+      const r = QF.parse(endsSpace ? val : done.join(" ")) || { v: {} }; // the word being typed is not a value yet
       const v = r.def === def ? r.v : {};
       head = `${QF.syntax(def)} · ${def.name}`;
       const fields = QF.fieldsOf(def).filter((f) => QF.shown(f, v));

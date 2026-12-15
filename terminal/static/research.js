@@ -408,7 +408,9 @@ async function xsecScreen(p, args) {
     if (p.stale()) return;
     fund = Object.fromEntries(members.map((m, i) => [m, Array.isArray(fh[i]) ? fh[i] : []]));
   }
-  const prices = Object.fromEntries(members.map((m, i) => [m, px[i] || []]).filter(([, r]) => r.length));
+  // The current month has no month-end close yet: its last price would be a partial month, so it is left out.
+  const thisMonth = today().slice(0, 7);
+  const prices = Object.fromEntries(members.map((m, i) => [m, (px[i] || []).filter((r) => r.date.slice(0, 7) < thisMonth)]).filter(([, r]) => r.length));
   const rfMonth = new Map();
   rfRows.forEach((r) => rfMonth.set(r.date.slice(0, 7), r.value));
   const rfKeys = [...rfMonth.keys()].sort();
