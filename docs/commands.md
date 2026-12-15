@@ -1,6 +1,16 @@
 # QSL Terminal commands
 
-A command is typed into a panel's command line and runs when you press Enter. There are two kinds:
+A command is typed into a panel's command line and runs when you press Enter. Since version 1.3 every command can also be built without typing it:
+
+- **Function finder.** Ctrl K, or the FUNCTIONS button at the top, searches every function by code, name or plain words such as "dividend" or "mean reversion". Enter runs the function on the panel's current symbol; Ctrl+Enter runs it in the next panel.
+- **Typing hints.** While you type, a list under the command line shows the settings the function takes, what each one means and its current value. Tab completes the word, the up and down arrows choose, Escape hides the list, F1 opens the function's help page.
+- **Settings strip.** A row of fields under each command line. Changing a field rewrites the command line, and typing in the command line moves the fields. RUN does the same as Enter.
+- **Next-step buttons.** At the bottom of each panel, two to four buttons open the next useful function with the symbols and period carried over.
+- **Symbol menu.** Clicking a symbol in a table, chart legend or news line opens a short menu of functions to run on it. Ctrl and click (Cmd and click on a Mac) opens the result in the next panel.
+
+The command line always shows the full command, so it can be copied, edited, saved to IDEAS or typed again. A command written by the strip runs exactly as the same command typed by hand. All five aids, and the HELP pages, are built from one definition per function in `terminal/static/functions.js`.
+
+There are two kinds of command:
 
 - **Security functions** take a symbol first: `AAPL DES`, `MSFT GP 5Y`.
 - **Market screens** stand alone or take a list: `WEI`, `CORR SPY TLT GLD`.
@@ -20,7 +30,7 @@ Where a command takes a period, use `1M 3M 6M YTD 1Y 2Y 5Y 10Y MAX` for charts a
 | `AAPL STATS [period]` | Return, risk and risk-adjusted figures, rolling returns, calendar years, price and drawdown chart |
 | `AAPL ROLL [period] [W3M\|W6M\|W1Y\|W3Y]` | Rolling return, volatility, Sharpe ratio and beta to the S&P 500 over the chosen window |
 | `AAPL SEAS [period]` | Average return by calendar month and by weekday |
-| `AAPL TECH [indicator] [period length]` | Technical indicators computed by EODHD: SMA, EMA, WMA, BBANDS, SAR, RSI, MACD, STOCH, STOCHRSI, ATR, ADX, CCI, WILLR, STDDEV, VOLAT, SLOPE, BETA, AVGVOL |
+| `AAPL TECH [indicator] [length] [period]` | Technical indicators computed by EODHD: SMA, EMA, WMA, BBANDS, SAR, RSI, MACD, STOCH, STOCHRSI, ATR, ADX, CCI, WILLR, STDDEV, VOLAT, SLOPE, BETA, AVGVOL; chart periods as for `GP`, default 1Y |
 | `AAPL HP [period]` | Table of daily prices |
 | `AAPL HMC` | History of the company's total market value |
 | `AAPL FA [IS\|BS\|CF] [A\|Q]` | Income statement, balance sheet or cash flow, annual or quarterly |
@@ -83,7 +93,7 @@ Where a command takes a period, use `1M 3M 6M YTD 1Y 2Y 5Y 10Y MAX` for charts a
 | `IDEAS [DONE\|DROPPED\|ALL]` | Research ideas saved with the pencil button |
 | `WL ADD symbols`, `WL DEL symbols`, `WL RESET` | Edit the watchlist at the top |
 | `LAYOUT 1\|2\|4` | Number of panels |
-| `HELP` | Every command; click a line to run it |
+| `HELP [code]` | Every function by group; click a line to run it. `HELP SPRD` opens one function's page: its settings, defaults, example and next steps |
 
 ## Panel buttons
 
@@ -94,13 +104,19 @@ Where a command takes a period, use `1M 3M 6M YTD 1Y 2Y 5Y 10Y MAX` for charts a
 | ⤢ | Enlarge the panel to the whole window, or restore the layout (Ctrl+M) |
 | ◀ | Return to the panel's previous screen |
 | ↻ | Reload the screen |
+| RUN ▶ | Run the command the settings strip wrote (same as Enter) |
+| Next | Open the next useful function with the current settings; Ctrl and click opens it in the next panel |
 
 ## Keyboard
 
 | Key | Action |
 |---|---|
 | Enter | Run the command |
-| Escape | Restore the current command in the command line |
+| Ctrl+K (Cmd+K on a Mac) | Open or close the function finder |
+| F1 | Help page of the function in the selected panel's command line |
+| Tab | Complete the word the typing hints suggest |
+| ↑ ↓ | Choose among the typing hints |
+| Escape | Hide the typing hints; pressed again, restore the current command in the command line |
 | Ctrl+1 to Ctrl+4 | Select a panel |
 | Ctrl+M | Enlarge or restore the selected panel |
 | Ctrl+F | Full screen |

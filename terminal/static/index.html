@@ -9,6 +9,8 @@
 <body>
 <header id="top">
   <div id="brand" title="Market overview: four panels. Click a line to drill down, ◀ to go back, here to return.">QSL<span>TERMINAL</span></div>
+  <button id="finderbtn" title="Find any function by code, name or plain words (Ctrl K)">&#x2315; FUNCTIONS &middot; Ctrl K</button>
+  <button id="f1btn" title="Help for the function in the selected panel (F1)">F1 HELP</button>
   <div id="strip" title="Watchlist. Edit with WL ADD SYMBOL or WL DEL SYMBOL."></div>
   <div id="status">
     <span id="usage" title="EODHD calls used today, out of the daily limit"></span>
@@ -24,27 +26,32 @@
 </header>
 <main id="grid" class="layout-4"></main>
 <footer id="foot">
-  Type a symbol and a function, for example <b>AAPL GP</b>, then Enter. <b>HELP</b> lists every function.
+  Type a symbol and a function, for example <b>AAPL GP</b>, then Enter, or press <b>Ctrl K</b> to find a function. <b>HELP</b> lists every function; <b>F1</b> opens the help of the one being typed.
   Ctrl+1 to Ctrl+4 move between panels; Ctrl+M enlarges a panel; Ctrl+F is full screen. Prices from EODHD; US stock quotes are delayed about 15 minutes.
 </footer>
 <template id="panel-tpl">
   <section class="panel">
     <div class="cmdbar">
       <span class="pnum"></span>
-      <input class="cmd" spellcheck="false" autocomplete="off" placeholder="SYMBOL FUNCTION &lt;GO&gt;">
+      <span class="cmdwrap"><span class="ghost" aria-hidden="true"></span><input class="cmd" spellcheck="false" autocomplete="off" placeholder="SYMBOL FUNCTION &lt;GO&gt;  ·  Ctrl K finds a function"></span>
       <button class="idea" title="Save a research idea about this screen">&#x270E;</button>
       <button class="exp" title="Export this screen: tables to a spreadsheet file, charts to an image, with source, asset, period and unit">&#x21E9;</button>
       <button class="max" title="Enlarge this panel to the whole window (Ctrl+M); click again to restore">&#x2922;</button>
       <button class="back" title="Previous screen">&#9664;</button>
       <button class="refresh" title="Reload this screen">&#8635;</button>
     </div>
+    <div class="phints" hidden></div>
+    <div class="pstrip" hidden></div>
     <div class="ptitle"></div>
     <div class="pbody"></div>
+    <div class="pnext" hidden></div>
   </section>
 </template>
 <script src="static/vendor/lightweight-charts.js"></script>
 <script src="api/plugins.js"></script>
 <script src="static/analytics.js"></script>
+<script src="static/functions.js"></script>
+<script src="static/assist.js"></script>
 <script src="static/terminal.js"></script>
 </body>
 </html>

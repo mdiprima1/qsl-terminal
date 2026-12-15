@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0 — 15 December 2026
+
+Every function can now be found and run without knowing its command. The command line works as before.
+
+- **One definition per function.** `terminal/static/functions.js` gives each function (72 definitions) its name, group, search words, settings (with their order, defaults and help) and next steps. The aids below and the `HELP` pages are built from these definitions, so help cannot go out of date. Plug-ins add their own definitions with `define` ([plugins.md](plugins.md)).
+- **Function finder.** Ctrl K or the FUNCTIONS button searches by code, name or plain words, in eight groups: Company; Charts and statistics; News and ownership; Strategy research; Markets; Rates, credit and economy; Calendars; Reference and workspace. A function that takes a symbol runs on the panel's current symbol.
+- **Typing hints.** A list under the command line shows the settings of the function being typed and their current values. Tab completes, the arrows choose, Escape hides, F1 opens the function's help page.
+- **Settings strip.** Fields under each command line: symbol search boxes, buttons for short lists, drop-downs for long ones, − and + for numbers, and RUN. A field change rewrites the command line; typing in the command line moves the fields.
+- **Next-step buttons.** Each panel offers two to four follow-on functions with the symbols and period carried over, for example `CORR` → `SPRD`, `COMP`, `PORT`.
+- **Symbol menu.** A symbol in a table, a `COMP` legend or a news line opens a menu of functions; Ctrl and click opens the next panel.
+- **`HELP code`.** One function's page: settings, defaults, example, next steps.
+- **`TECH` periods.** `AAPL TECH RSI 14 5Y` charts the indicator over a chart period; the default stays one year.
+- Tests: every command in `commands.md` has a definition, and 20 commands draw the same screen typed by hand and written back from their settings.
+
 ## 1.2.0 — 15 December 2026
 
 Four screens for developing strategy ideas visually. Their calculations are in `analytics.js` and are checked against an independent Python calculation.

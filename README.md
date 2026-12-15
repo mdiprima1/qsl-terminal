@@ -12,6 +12,7 @@ Project page: https://mdiprima1.github.io/qsl-terminal/ · Summary for AI models
 
 ## What it does
 
+- **No commands to memorise.** Ctrl K finds any function by name or plain words; a list under the command line explains each setting as you type; a row of fields under each command line sets them with buttons and drop-downs; buttons at the bottom of each panel open the next useful screen; clicking a symbol opens a menu of functions. The command line still shows the full command.
 - **Market overview.** About 50 markets on one screen: stock indices, volatility, government bond yields, credit, currencies, commodities and crypto, each with the 1-day, 1-month and year-to-date change.
 - **Every data set in the EODHD All-In-One plan.** End-of-day, intraday and live prices, fundamentals, financial statements, earnings, dividends, insider trades, SEC filings, news and sentiment, economic and earnings calendars, US Treasury and central-bank rates, government bonds, credit and sovereign risk, commodities, property prices, macro indicators, a stock screener and more. Type `DATA` in the terminal for the full list of 47 data sets and the command for each.
 - **Comparisons.** Countries on one World Bank indicator (`CCMP`), stocks on 17 key figures with industry peers (`RV`), and total returns with the compound annual growth rate (`COMP`).

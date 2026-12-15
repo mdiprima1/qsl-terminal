@@ -151,9 +151,11 @@ class Panel {
     this.cmd = "";
     this.root = this; // a run works on a view of the panel; root is the panel itself
     this.seq = 0;
+    assistPanel(this);
     this.input.addEventListener("keydown", (e) => {
+      if (hintsKey(this, e)) return; // Tab, arrows and Escape act on the typing hints while they are open
       if (e.key === "Enter") { this.run(this.input.value); }
-      if (e.key === "Escape") { this.input.value = this.cmd; }
+      if (e.key === "Escape") { this.input.value = this.cmd; stripRender(this); }
     });
     this.el.addEventListener("mousedown", () => focusPanel(this.idx, false));
     $(".back", this.el).addEventListener("click", () => this.back());
@@ -199,13 +201,26 @@ class Panel {
     const prev = P.history.pop();
     if (prev) P.run(prev);
   }
-  openSym(sym, func = "DES") { this.root.run(`${shortSym(sym)} ${func}`); }
+  /* A click on a symbol in a screen opens the symbol menu; Ctrl and click runs the function in the next panel. */
+  openSym(sym, func = "DES") {
+    const ev = CLICK_EVENT;
+    if (ev && ev.target && ev.target.closest && ev.target.closest("#grid [data-sym]")) {
+      if (ev.ctrlKey || ev.metaKey) { runIn(this.root, `${shortSym(sym)} ${func}`, ev); return; }
+      showSymMenu(this.root, sym, func, ev);
+      return;
+    }
+    this.root.run(`${shortSym(sym)} ${func}`);
+  }
   run(raw, opts) { return Panel.prototype._run.call(this.root, raw, opts); }
   async _run(raw, { noHistory = false } = {}) {
     const cmd = String(raw || "").trim().toUpperCase().replace(/\s*<?GO>?$/, "");
     if (!cmd) return;
     this.cmd = cmd;
     this.input.value = cmd;
+    hintsHide(this);
+    stripRender(this, cmd);
+    nextRender(this);
+    noteSymbols(cmd);
     if (!noHistory && this.history[this.history.length - 1] !== cmd) this.history.push(cmd);
     savePanels();
     this.clear();
@@ -941,7 +956,7 @@ async function comp(p, args) {
     const first = rows[0], last = rows[rows.length - 1];
     const years = (Date.parse(last.date) - Date.parse(first.date)) / (365.25 * 86400000);
     const cagr = years >= 1 ? (Math.pow(last.adjusted_close / first.adjusted_close, 1 / years) - 1) * 100 : null;
-    parts.push(`<span style="color:${PALETTE[i]}">— ${esc(shortSym(syms[i]))} total ${pct(pts[pts.length - 1].value - 100)} · ${cagr === null ? "under one year" : `${pct(cagr)} a year`}${Date.parse(first.date) - Date.parse(from) > 7 * 86400000 ? ` <span class="muted">(data from ${esc(first.date)})</span>` : ""}</span>`);
+    parts.push(`<span style="color:${PALETTE[i]}">— <span class="symlink" data-sym="${esc(syms[i])}">${esc(shortSym(syms[i]))}</span> total ${pct(pts[pts.length - 1].value - 100)} · ${cagr === null ? "under one year" : `${pct(cagr)} a year`}${Date.parse(first.date) - Date.parse(from) > 7 * 86400000 ? ` <span class="muted">(data from ${esc(first.date)})</span>` : ""}</span>`);
   });
   leg.innerHTML = parts.join("") + `<span class="muted">Adjusted closes include dividends; from ${esc(data.find((r) => Array.isArray(r) && r.length)?.[0]?.date || from)} to the latest close. "A year" is the compound annual growth rate.</span>`;
   c.timeScale().fitContent();
@@ -963,36 +978,10 @@ async function api(p, args, rawArgs) {
   p.body.innerHTML = `<div class="muted" style="margin-bottom:4px">Raw answer from EODHD. Click a branch to open it.</div>` + jsonTree(d, "(root)");
 }
 
-function help(p) {
-  p.setTitle("HELP · functions (click any command to run it)");
-  const sec = Object.entries(SECURITY).map(([k, f]) => [k === "MEMB" ? "GSPC.INDX MEMB" : `AAPL ${k}`, f.name]);
-  const glob = [
-    ["HOME", "The four-panel market overview; clicking QSL Terminal at the top left does the same"],
-    ["WS", "Workspaces: WS SAVE name keeps the four panels; WS name reopens them"],
-    ["MKT", "Cross-asset overview: equities, volatility, yields, credit, currencies, commodities, crypto"],
-    ["FUT", "Futures and live CFD prices: indices, rates, energy, metals, farm, dollar, VIX (TradingView, display only); FUT WTI for one chart"],
-    ["MOVERS", "US large caps: biggest gainers and losers, breadth, sectors"], ["DAY", "Next two days: key releases, large-company earnings, headlines"],
-    ["DATA", "Every EODHD data set and the command that shows it"],
-    ["WEI", "World equity indices, live"], ["FX", "Currencies, live"], ["CRYPTO", "Crypto, live"], ["XA", "Cross-asset ETFs: bonds, credit, gold, oil, dollar"],
-    ["SECT", "US sector ETFs"], ["LIVE", "Streaming prices: US trades, currencies, crypto"],
-    ["YCRV", "US Treasury yield curve; YCRV REAL for real yields"], ["GOVT", "Government bond yields by country"], ["RATES", "Policy rates, SOFR and peers, money market, Treasury bills"],
-    ["CREDIT", "US corporate credit conditions"], ["SOV", "Sovereign ratings, spreads, country risk premiums"],
-    ["CMDTY", "Commodity prices"], ["MACRO", "Annual macro indicators by country, for example MACRO DEU"], ["REAL", "Residential property prices by country"],
-    ["ECO", "Economic calendar; ECO US for one country"], ["ERN", "Earnings calendar; ERN AAPL for one company"], ["IPO", "IPO calendar"],
-    ["CACT", "Corporate actions: today's splits and dividends, splits calendar; CACT LSE for another exchange"], ["TOP", "Latest market news (also N); TOP EARNINGS for a tag"],
-    ["CONG", "Latest trades by members of Congress"], ["EQS", "Equity screener"], ["CBOE", "Cboe Europe indices and members"],
-    ["EXCH", "Exchanges, trading hours, holidays, listed and delisted symbols"], ["RENAME", "US ticker changes"],
-    ["SRCH ", "Find a symbol by name, code or ISIN: type the name after SRCH"], ["IDM ", "Identifier lookup: ISIN, CUSIP, FIGI, LEI, CIK"],
-    ["SANC ", "Sanctions lists; type a name after SANC to search"], ["COMP SPY QQQ GLD TLT 5Y", "Compare total returns of up to eight symbols"],
-    ["API ", "Any EODHD endpoint as raw data, for example API eod/MSFT.US"],
-    ["WL ADD ", "Add symbols to the watchlist at the top (WL DEL removes, WL RESET restores)"], ["LAYOUT 4", "Number of panels: 1, 2 or 4"],
-  ];
-  const ex = [["AAPL", "US stocks need no suffix"], ["VOD.LSE DES", "Other exchanges take a suffix"], ["GSPC.INDX GP", "Indices"], ["US10Y.GBOND GP", "Government bonds"],
-    ["EURUSD.FOREX GP", "Currencies"], ["BTC-USD.CC GP", "Crypto"], ["EURIBOR3M.MONEY GP", "Money market rates"], ["AAPL GP 5Y", "Chart periods: 1M 3M 6M YTD 1Y 2Y 5Y 10Y MAX"],
-    ["AAPL FA BS Q", "Balance sheet, quarterly"], ["AAPL TECH MACD", "One technical indicator"]];
-  const t = (rows) => `<table class="help">${rows.map(([a, b]) => `<tr class="cmdrow" data-cmd="${esc(a)}"><td>${esc(a.trim())}${a.endsWith(" ") ? "…" : ""}</td><td class="l">${esc(b)}</td></tr>`).join("")}</table>`;
-  p.body.innerHTML = `<div class="cols">${box("One security: SYMBOL FUNCTION", t(sec))}${box("Market screens", t(glob))}${box("Symbols and options", t(ex))}</div>
-    <div class="muted" style="margin-top:8px">Click a line to run it; a line ending in … puts the command in the box for you to finish. Enter runs a command; Escape restores the current one. Ctrl+1 to Ctrl+4 select a panel.</div>`;
+/* HELP lists every function by group; HELP and a code opens that function's page. Both are built from functions.js. */
+function help(p, args = []) {
+  if (args[0]) return helpOne(p, args[0]);
+  return helpAll(p);
 }
 
 const GLOBAL = {
@@ -1052,7 +1041,7 @@ async function tech(p, sym, args) {
   const key = TECH_FUNCS[args[0]] ? args[0] : "RSI";
   const [fn, name, defPeriod, kind] = TECH_FUNCS[key];
   const period = num(args[1]) || defPeriod;
-  const per = "1Y";
+  const per = args.slice(1).find((a) => PERIODS[a] !== undefined) || "1Y";
   const from = periodFrom(per);
   const [ind, eod] = await Promise.all([
     get("technical/" + sym, { function: fn, period: period || undefined, order: "d" }),
@@ -1068,7 +1057,7 @@ async function tech(p, sym, args) {
   bar.addEventListener("click", (e) => { const b = e.target.closest("button[data-t]"); if (b) p.run(`${shortSym(sym)} TECH ${b.dataset.t}`); });
   const leg = document.createElement("div");
   leg.className = "legend";
-  leg.innerHTML = `<span class="amber">${esc(name)}${period ? ", period " + period : ""}</span><span class="muted">Computed by EODHD on daily prices; last 12 months. Add a number to change the period, for example ${esc(shortSym(sym))} TECH ${key} 30.</span>`;
+  leg.innerHTML = `<span class="amber">${esc(name)}${period ? ", period " + period : ""}</span><span class="muted">Computed by EODHD on daily prices; period ${esc(per)}. Add a number to change the period, for example ${esc(shortSym(sym))} TECH ${key} 30.</span>`;
   const el = document.createElement("div");
   el.className = "chart";
   wrap.append(bar, leg, el);
@@ -2472,6 +2461,14 @@ function toggleFullscreen() {
   if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
 }
+let CLICK_EVENT = null;
+/* F1: the help page of the function in the selected panel's command line (or of its current screen). */
+function helpForFocused() {
+  const P = panels[focused];
+  const hint = P.hints.hidden ? null : (P.hintItems[P.hintSel] || {}).def; // a function code being typed, as the hints read it
+  const d = QF.defFor(P.input.value) || hint || QF.defFor(P.cmd);
+  P.run(d ? `HELP ${d.code}` : "HELP");
+}
 function savePanels() { localStorage.setItem(LS.panels, JSON.stringify(panels.map((p) => p.cmd))); }
 // The watchlist is kept on the server per user (so it follows the user between browsers), with this browser's copy as
 // a fallback when the server cannot be reached.
@@ -2529,8 +2526,9 @@ function tick() {
 async function init() {
   // Plug-ins registered themselves in window.TERMINAL_PLUGINS (loaded before this file); each gets the command tables.
   (window.TERMINAL_PLUGINS || []).forEach((plug) => {
-    try { plug({ SECURITY, GLOBAL, SEC_FUNCS, PLUGIN_HOOKS, addHeaderLink }); } catch (e) { console.error("plug-in failed", e); }
+    try { plug({ SECURITY, GLOBAL, SEC_FUNCS, PLUGIN_HOOKS, addHeaderLink, define: QF.define, QF }); } catch (e) { console.error("plug-in failed", e); }
   });
+  QF.fillMissing(SECURITY, GLOBAL); // a plug-in command without a definition still gets a finder entry and a HELP line
   await syncWatchlist();
   const grid = $("#grid");
   for (let i = 0; i < 4; i++) panels.push(new Panel(i, grid));
@@ -2550,16 +2548,46 @@ async function init() {
     const P = panels[pi >= 0 ? pi : focused];
     const cmd = el.dataset.cmd;
     if (cmd.endsWith(" ")) { P.input.value = cmd; P.input.focus(); return; }
+    // The symbol cell of a clickable row (MOVERS, DAY, CORR) opens the symbol menu; the rest of the row runs as before.
+    const cell = e.target.closest("td.sym");
+    const r = cell && el.contains(cell) ? QF.parse(cmd) : null;
+    if (r && r.def.kind === "security") {
+      if (e.ctrlKey || e.metaKey) runIn(P, cmd, e); else showSymMenu(P, r.v.sym, r.def.code, e);
+      return;
+    }
     P.run(cmd);
   });
   $("#pswitch").addEventListener("click", (e) => { const b = e.target.closest("button[data-p]"); if (b) focusPanel(Number(b.dataset.p)); });
   $("#fs").addEventListener("click", toggleFullscreen);
+  $("#finderbtn").addEventListener("click", () => openFinder(panels[focused]));
+  $("#f1btn").addEventListener("click", () => helpForFocused());
+  // The symbol menu needs the click that asked for it (position, Ctrl key); screens call openSym from their own handlers.
+  document.addEventListener("click", (e) => { CLICK_EVENT = e; setTimeout(() => { if (CLICK_EVENT === e) CLICK_EVENT = null; }, 0); }, true);
+  document.addEventListener("mousedown", (e) => { if (!e.target.closest("#symmenu")) symMenuClose(); });
+  // On a Mac, Ctrl and click arrives as a right click: pass it on as a Ctrl click to the aids that open the next panel.
+  document.addEventListener("contextmenu", (e) => {
+    const t = e.ctrlKey && e.target.closest(".pnext button, #symmenu .mi, #grid [data-sym], #grid td.sym, #finder .fi");
+    if (!t) return;
+    e.preventDefault();
+    t.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true, clientX: e.clientX, clientY: e.clientY }));
+  });
+  $("#grid").addEventListener("scroll", symMenuClose, true);
+  $("#grid").addEventListener("click", (e) => {
+    const s = e.target.closest(".symlink[data-sym]");
+    if (!s) return;
+    const pi = [...document.querySelectorAll(".panel")].indexOf(s.closest(".panel"));
+    if (pi >= 0) panels[pi].openSym(s.dataset.sym, s.dataset.f || "GP");
+  });
   $("#brand").addEventListener("click", goHome);
   const fsSync = () => $("#fs").classList.toggle("on", !!fsElement());
   document.addEventListener("fullscreenchange", fsSync);
   document.addEventListener("webkitfullscreenchange", fsSync);
   if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $("#fs").style.display = "none";
   document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); if (FINDER && !FINDER.hidden) closeFinder(); else openFinder(panels[focused]); return; }
+    if (e.key === "F1") { e.preventDefault(); helpForFocused(); return; }
+    if (e.key === "Escape" && $("#symmenu")) { symMenuClose(); return; }
+    if (FINDER && !FINDER.hidden) return; // the finder has the keyboard while it is open
     if (e.ctrlKey && ["1", "2", "3", "4"].includes(e.key)) { e.preventDefault(); focusPanel(Number(e.key) - 1); }
     else if (e.ctrlKey && (e.key === "f" || e.key === "F")) { e.preventDefault(); toggleFullscreen(); }
     else if (e.ctrlKey && (e.key === "m" || e.key === "M")) { e.preventDefault(); toggleMax(focused); }
