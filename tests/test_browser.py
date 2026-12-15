@@ -76,8 +76,17 @@ async def fake_eodhd(request: httpx.Request) -> httpx.Response:
         data = [quote(c) for c in codes]
         return httpx.Response(200, json=data if q.get("s") else data[0])
     if head == "fundamentals":
+        sym = path.split("/")[1]
+        if sym == "GSPC.INDX" and q.get("filter") == "Components":  # 40 members for XSEC
+            return httpx.Response(200, json={str(i): {"Code": f"M{i:02d}", "Exchange": "US", "Name": f"Member {i}"} for i in range(40)})
+        rnd = random.Random(sum(map(ord, sym)))
+        quarters = [dt.date(y, m, 28) for y in range(2000, TODAY.year + 1) for m in (3, 6, 9, 12) if dt.date(y, m, 28) < TODAY - dt.timedelta(days=60)]
+        bs = {d.isoformat(): {"filing_date": (d + dt.timedelta(days=40)).isoformat(), "totalStockholderEquity": str(1e9 * rnd.uniform(1, 5)),
+                              "commonStockSharesOutstanding": str(1e8)} for d in quarters}
+        inc = {d.isoformat(): {"netIncome": str(1e8 * rnd.uniform(-0.5, 2))} for d in quarters}
         return httpx.Response(200, json={"General": {"Name": "Test Company", "Type": "Common Stock", "Exchange": "NASDAQ", "CurrencyCode": "USD"},
-                                         "Highlights": {"MarketCapitalization": 1e12}})
+                                         "Highlights": {"MarketCapitalization": 1e12},
+                                         "Financials": {"Balance_Sheet": {"quarterly": bs}, "Income_Statement": {"quarterly": inc}}})
     if head == "screener":
         return httpx.Response(200, json={"data": [{"code": "AAA", "name": "Alpha Corp", "exchange": "US", "refund_1d_p": 3.2, "refund_5d_p": 4.0,
                                                    "market_capitalization": 2e11, "last_day_data_date": TODAY.isoformat()}]})
@@ -274,7 +283,9 @@ def test_every_documented_command_has_a_definition(page):
 SAME_SCREEN = ["SPY GP 5Y", "SPY HP 1M", "SPY STATS 5Y", "SPY SEAS", "SPY ROLL W3M 10Y", "AAPL FA BS Q", "AAPL TECH MACD",
                "CORR SPY TLT GLD", "COMP SPY QQQ GLD 5Y", "BT SPY SMAX 50 200 COST 10", "PORT SPY 60 TLT 40 Q 10Y",
                "SPRD SPY QQQ WIN 126 ENTRY 2.5", "EVT SPY DROP 5 10", "EVT SPY WHEN VIX.INDX ABOVE 30", "ROT SPY EFA EEM TLT GLD LB 6 TOP 2 ABS",
-               "CCMP CPI USA JPN DEU 40Y", "YCRV REAL", "GOVT 2Y", "IDEAS ALL", "HELP SPRD"]
+               "CCMP CPI USA JPN DEU 40Y", "YCRV REAL", "GOVT 2Y", "IDEAS ALL", "HELP SPRD",
+               "GRID ROT SPY EFA TLT GLD LB 3-12/3 TOP 1-2", "GRID BT SPY SMA 100-200/50 METRIC CAGR", "WF BT SPY SMA 100-200/50 FIT 5Y",
+               "XSEC GSPC.INDX MOM Q5 M 2010", "ROT SPY EFA TLT GLD LB 6 COST 5"]
 
 
 def test_a_command_built_from_its_fields_draws_the_same_screen(page):
@@ -391,3 +402,49 @@ def test_symbol_menu_opens_functions_on_a_symbol(page):
     page.locator("#symmenu .mi", has_text="Return and risk").click(modifiers=["ControlOrMeta"])
     page.wait_for_timeout(1500)
     assert page.locator(".panel").nth(3).locator(".cmd").input_value() == "AAA STATS 10Y"
+
+
+# ---------- version 1.4: GRID, WF, XSEC ----------
+
+def sharpe_in(p, row_text):
+    """The Sharpe column of the statistics table row whose first cell is row_text."""
+    heads = p.locator(".pbody table").first.locator("th").all_inner_texts()
+    row = p.locator(".pbody table").first.locator("tr", has_text=row_text).first
+    return row.locator("td").nth(heads.index("Sharpe")).inner_text().strip()
+
+
+def test_a_grid_cell_is_the_base_screen_run(page):
+    page.click("[data-layout='1']")
+    p = run(page, "GRID BT SPY SMA 100-200/100", wait=4)
+    cell = p.locator("td.gcell").nth(1).inner_text().strip()  # SMA 200: the latest start, so the same period as BT
+    assert cell == sharpe_in(run(page, "BT SPY SMA 200", wait=3), "Rule")
+    p = run(page, "GRID ROT SPY EFA TLT GLD LB 6-12/6", wait=4)
+    cell = p.locator("td.gcell").nth(1).inner_text().strip()  # LB 12 with the GRID's 5 basis points
+    assert cell == sharpe_in(run(page, "ROT SPY EFA TLT GLD LB 12 COST 5", wait=3), "Rotation")
+    # Clicking a cell opens that run.
+    p = run(page, "GRID BT SPY SMA 100-200/100", wait=4)
+    p.locator("td.gcell").nth(0).click()
+    page.wait_for_timeout(2500)
+    assert p.locator(".cmd").input_value() == "BT SPY SMA 100"
+
+
+def test_research_screens_of_version_1_4_render(page):
+    page.click("[data-layout='1']")
+    for cmd, need in [("GRID ROT SPY EFA EEM TLT GLD LB 1-12 TOP 1-3", "td.gcell"), ("GRID SPRD SPY QQQ WIN 126-252/126 ENTRY 1-2/0.5", "td.gcell"),
+                      ("GRID EVT SPY WHEN VIX.INDX ABOVE 20-40/10", "td.gcell"), ("WF ROT SPY EFA EEM TLT GLD LB 3-12/3 TOP 1-2 FIT 3Y", ".folds"),
+                      ("WF SPRD SPY QQQ WIN 126-252/126 ENTRY 1-2/1", ".folds"), ("XSEC GSPC.INDX MOM Q5 M 2010", ".warnbox"),
+                      ("XSEC GSPC.INDX QUALITY Q3 Q 2012", ".warnbox"), ("XSEC GSPC.INDX VALUE Q5 M 2012", ".warnbox")]:
+        p = run(page, cmd, wait=6)
+        assert p.locator(".pbody .err").count() == 0, (cmd, p.locator(".pbody").inner_text()[:300])
+        assert p.locator(f".pbody {need}").count() > 0, cmd
+    p = run(page, "GRID ROT SPY EFA LB 1-40 TOP 1-20", wait=1)
+    assert "limit is 400" in p.locator(".pbody .err").inner_text()
+
+
+def test_walk_forward_folds_are_calendar_years(page):
+    page.click("[data-layout='1']")
+    p = run(page, "WF ROT SPY EFA EEM TLT GLD LB 3-12/3 TOP 1-2 FIT 5Y TEST 1Y", wait=6)
+    tests = [t for t in p.locator(".pbody table").last.locator("tbody tr td:nth-child(2)").all_inner_texts()]
+    years = [int(t[:4]) for t in tests]
+    assert years == list(range(years[0], years[0] + len(years)))
+    assert tests[-1].endswith("to date")

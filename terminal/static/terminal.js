@@ -995,6 +995,7 @@ const GLOBAL = {
   LIVE: { fn: (...a) => live(...a) }, DATA: { fn: (p) => dataCoverage(p) }, WS: { fn: (...a) => ws(...a) },
   CCMP: { fn: (...a) => ccmp(...a) }, RV: { fn: (...a) => rv(...a) },
   CORR: { fn: (...a) => corr(...a) }, BT: { fn: (...a) => bt(...a) },
+  GRID: { fn: (...a) => gridScreen(...a) }, WF: { fn: (...a) => wfScreen(...a) }, XSEC: { fn: (...a) => xsecScreen(...a) },
   SPRD: { fn: (...a) => sprd(...a) }, EVT: { fn: (...a) => evt(...a) }, ROT: { fn: (...a) => rot(...a) }, PORT: { fn: (...a) => port(...a) }, IDEAS: { fn: (...a) => ideas(...a) },
   ERX: { fn: (p, args) => { const syms = args.filter((a) => !R_PERIODS.includes(a)).map(normSym).slice(0, 12); if (!syms.length) throw new Error("Type ERX and up to 12 symbols, for example ERX AAPL MSFT NVDA, or AAPL ERX for one company."); p.setTitle(`ERX · price reaction to earnings · ${syms.map(shortSym).join(" ")}`); return erxScreen(p, syms, args); } },
   FUT: { fn: (...a) => fut(...a) }, MKT: { fn: (p) => mkt(p) }, MOVERS: { fn: (p) => movers(p) }, DAY: { fn: (p) => dayAhead(p) },
@@ -2306,6 +2307,15 @@ async function evt(p, args) {
   p.loading();
   const from = rFrom(per);
   const s = await adjSeries(sym, from);
+  const o = kind === "WHEN" && args[2] ? await adjSeries(normSym(args[2]), from) : null;
+  const { ev, label } = evtEvents(sym, s, args, o);
+  const res = QA.eventStudy(s, ev, [1, 5, 20, 60, 120, 250], 20);
+  setMeta(p, { title: `${shortSym(sym)} after: ${label}`, asset: sym, period: `${s[0].date} to ${s[s.length - 1].date}`, unit: "percent forward return" });
+  return evtDraw(p, args, per, sym, s, label, res);
+}
+/* The events of an EVT condition on series s (args as typed after EVT; o: the other series for WHEN). GRID uses it too. */
+function evtEvents(sym, s, args, o) {
+  const kind = args[1];
   let ev, label;
   const n1 = num(args[2]), n2 = num(args[3]);
   if (kind === "DROP") { ev = QA.conditions.drop(s, n2 || 5, n1 || 5); label = `${shortSym(sym)} fell ${n1 || 5}% or more within ${n2 || 5} trading days`; }
@@ -2317,13 +2327,13 @@ async function evt(p, args) {
   else if (kind === "RSIUP") { ev = QA.conditions.rsiAbove(s, n1 || 70); label = `${shortSym(sym)}'s 14-day RSI rose above ${n1 || 70}`; }
   else if (kind === "WHEN") {
     const other = normSym(args[2] || ""), dir = args[3], lvl = num(args[4]);
-    if (!args[2] || !["ABOVE", "BELOW"].includes(dir) || lvl === null) throw new Error(EVT_HELP);
-    const o = await adjSeries(other, from);
+    if (!args[2] || !["ABOVE", "BELOW"].includes(dir) || lvl === null || !o) throw new Error(EVT_HELP);
     ev = dir === "ABOVE" ? QA.conditions.otherAbove(s, o, lvl) : QA.conditions.otherBelow(s, o, lvl);
     label = `${shortSym(other)} closed ${dir === "ABOVE" ? "above" : "below"} ${lvl} after closing ${dir === "ABOVE" ? "at or below" : "at or above"} it`;
   } else throw new Error(EVT_HELP);
-  const res = QA.eventStudy(s, ev, [1, 5, 20, 60, 120, 250], 20);
-  setMeta(p, { title: `${shortSym(sym)} after: ${label}`, asset: sym, period: `${s[0].date} to ${s[s.length - 1].date}`, unit: "percent forward return" });
+  return { ev, label };
+}
+function evtDraw(p, args, per, sym, s, label, res) {
   p.body.innerHTML = "";
   p.body.append(perBar(p, per, (k) => `EVT ${args.filter((a) => !R_PERIODS.includes(a)).join(" ")} ${k}`));
   p.body.insertAdjacentHTML("beforeend", `<div class="row" style="margin:2px 0 6px"><span class="amber">Condition: ${esc(label)}.</span><span>${res.events.length} episodes, ${esc(s[0].date)} to ${esc(s[s.length - 1].date)}</span><span class="muted">A new episode needs 20 trading days since the last one.</span></div>`);
@@ -2356,18 +2366,18 @@ async function evt(p, args) {
 }
 
 async function rot(p, args) {
-  // ROT sym sym ... [LB months] [TOP n] [ABS] [period]
+  // ROT sym sym ... [LB months] [TOP n] [ABS] [COST bps] [period]
   const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 && num(args[i + 1]) !== null ? Number(args[i + 1]) : d; };
-  const lb = opt("LB", 12), topN = opt("TOP", 1), abs = args.includes("ABS");
+  const lb = opt("LB", 12), topN = opt("TOP", 1), abs = args.includes("ABS"), cost = opt("COST", 0);
   const per = rPeriod(args, "MAX");
-  const syms = args.filter((a, i) => !R_PERIODS.includes(a) && !["LB", "TOP", "ABS"].includes(a) && !["LB", "TOP"].includes(args[i - 1])).map(normSym).slice(0, 12);
+  const syms = args.filter((a, i) => !R_PERIODS.includes(a) && !["LB", "TOP", "ABS", "COST"].includes(a) && !["LB", "TOP", "COST"].includes(args[i - 1])).map(normSym).slice(0, 12);
   if (syms.length < 2) throw new Error("Type ROT and 2 to 12 symbols, for example ROT SPY EFA EEM TLT GLD. Options: LB 12 (months to rank on), TOP 1 (how many to hold), ABS (hold cash when a pick's return is below the T-bill's), a period.");
   p.setTitle(`ROT · momentum rotation: hold the top ${topN} by ${lb}-month return, monthly${abs ? ", with an absolute filter" : ""}`);
   p.loading();
   const from = rFrom(per);
   const [ss, rf] = await Promise.all([Promise.all(syms.map((s) => adjSeries(s, from))), tbill(from)]);
   const names = syms.map(shortSym);
-  const res = QA.rotation(ss, names, { lookback: lb, top: topN, absolute: abs, rf });
+  const res = QA.rotation(ss, names, { lookback: lb, top: topN, absolute: abs, rf, costBps: cost });
   if (res.equity.length < 3) throw new Error("Not enough common history for these symbols and this lookback.");
   const sr = QA.stats(res.equity, { rf }), sb = QA.stats(res.benchmark, { rf });
   setMeta(p, { title: `Momentum rotation over ${names.join(", ")}`, asset: syms.join(", "), period: `${res.equity[0].date} to ${res.equity[res.equity.length - 1].date}`, unit: "percent; growth of 1" });
@@ -2379,7 +2389,7 @@ async function rot(p, args) {
     const b = e.target.closest("button[data-c]"); if (!b) return;
     const c = b.dataset.c;
     const nlb = c.startsWith("LB") ? c : `LB ${lb}`, ntop = c.startsWith("TOP") ? c : `TOP ${topN}`, nabs = c === "ABS" ? !abs : abs;
-    p.run(`${base} ${nlb} ${ntop}${nabs ? " ABS" : ""} ${per}`);
+    p.run(`${base} ${nlb} ${ntop}${nabs ? " ABS" : ""}${cost ? " COST " + cost : ""} ${per}`);
   });
   p.body.append(table(statsRows([["Rotation", sr], ["Equal weight in all", sb]]), STATS_COLS, { filter: false }));
   const c = stackChart(p, 300);
@@ -2389,7 +2399,7 @@ async function rot(p, args) {
   c.timeScale().fitContent();
   legendLine(p, [["#ffa028", "rotation"], ["#5ab0ff", "equal weight in all, rebalanced monthly"]], `growth of 1, log scale, from ${res.start}`);
   const lastPick = res.picks[res.picks.length - 1];
-  p.body.insertAdjacentHTML("beforeend", `<div class="muted" style="margin:4px 0">Each month end ranks the assets on their return since the month end ${lb} month${lb > 1 ? "s" : ""} earlier (prices with dividends) and holds the top ${topN} in equal weight for the next month. No costs or taxes. A quick backtest on daily data, not a validated result. Holding now: <b class="amber">${esc(lastPick.held)}</b> (decided ${esc(lastPick.date)}).</div>
+  p.body.insertAdjacentHTML("beforeend", `<div class="muted" style="margin:4px 0">Each month end ranks the assets on their return since the month end ${lb} month${lb > 1 ? "s" : ""} earlier (prices with dividends) and holds the top ${topN} in equal weight for the next month. ${cost ? `Each change of holdings costs ${cost} basis points per unit of weight traded; no taxes.` : "No costs or taxes (COST 5 adds 5 basis points per unit of weight traded)."} A quick backtest on daily data, not a validated result. Holding now: <b class="amber">${esc(lastPick.held)}</b> (decided ${esc(lastPick.date)}).</div>
     <h4 class="amber" style="margin:8px 0 4px;font-weight:400">RANKING AT EACH MONTH END, LAST 24 MONTHS (${lb}-MONTH RETURN)</h4>`);
   const recent = res.picks.slice(-24).reverse();
   const color = (x) => `rgba(${x >= 0 ? "34,211,107" : "255,77,77"},${Math.min(0.6, Math.abs(x) * 1.5)})`;

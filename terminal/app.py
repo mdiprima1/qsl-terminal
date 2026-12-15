@@ -24,6 +24,7 @@ import hmac
 import importlib
 import json
 import os
+import re
 import sqlite3
 import time
 from collections import OrderedDict
@@ -34,7 +35,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 UPSTREAM = "https://eodhd.com/api/"
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -82,7 +83,7 @@ ALLOWED: dict[str, int] = {
 STREAM_FEEDS = {"us", "us-quote", "eu", "eu-quote", "forex", "crypto"}
 STREAM_MAX_SYMBOLS = 20  # EODHD allows 50 symbols per key across all open streams
 WS_HOST = "ws.eodhistoricaldata.com"
-CACHE_MAX = 800
+CACHE_MAX = 2000  # XSEC reads about 500 monthly price histories; each is a few tens of kilobytes
 
 
 def load_key() -> str:
@@ -229,6 +230,56 @@ async def eodhd(path: str, request: Request):
         return JSONResponse({"error": f"EODHD {r.status_code}: {text}"}, status_code=r.status_code)
     cache.put(ckey, ttl, r.status_code, r.content, ctype)
     return Response(r.content, status_code=r.status_code, media_type=ctype, headers={"X-Cache": "miss"})
+
+
+def _num(x):
+    try:
+        v = float(x)
+        return v if v == v else None
+    except (TypeError, ValueError):
+        return None
+
+
+@app.get("/api/fund-history/{symbol}")
+async def fund_history(symbol: str):
+    """Quarterly book equity, net income and shares with their filing dates, for XSEC's value and quality signals.
+
+    The full fundamentals answer is several hundred kilobytes a company; only these fields reach the browser. The short
+    answer is cached like a fundamentals call, and an uncached request counts as one fundamentals call (weight 10)."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,30}", symbol):
+        raise HTTPException(400, "bad symbol")
+    if not KEY:
+        raise HTTPException(503, "EODHD key not configured")
+    ckey = "fund-history/" + symbol.upper()
+    hit = cache.get(ckey)
+    if hit is not None:
+        return Response(hit[2], media_type="application/json", headers={"X-Cache": "hit"})
+    weight = CALL_WEIGHT["fundamentals"]
+    if over_limit(weight):
+        return JSONResponse({"error": f"The terminal's daily limit of {DAILY_LIMIT:,} estimated EODHD calls is reached; it resets at 00:00 UTC."}, status_code=429)
+    count_calls(weight)
+    try:
+        r = await client.get("fundamentals/" + symbol, params=[("fmt", "json"), ("api_token", KEY)])
+    except httpx.HTTPError as exc:
+        return JSONResponse({"error": f"EODHD did not answer: {type(exc).__name__}"}, status_code=502)
+    if r.status_code != 200:
+        return JSONResponse({"error": f"EODHD {r.status_code} for {symbol}"}, status_code=r.status_code if r.status_code >= 400 else 502)
+    try:
+        d = r.json()
+    except ValueError:
+        return JSONResponse({"error": "EODHD returned no data"}, status_code=502)
+    fin = (d or {}).get("Financials") or {}
+    bs = ((fin.get("Balance_Sheet") or {}).get("quarterly") or {})
+    inc = ((fin.get("Income_Statement") or {}).get("quarterly") or {})
+    rows = []
+    for date in sorted(set(bs) | set(inc)):
+        b, i = bs.get(date) or {}, inc.get(date) or {}
+        filed = b.get("filing_date") or i.get("filing_date")
+        rows.append({"date": date, "filed": filed, "equity": _num(b.get("totalStockholderEquity")), "netIncome": _num(i.get("netIncome")),
+                     "shares": _num(b.get("commonStockSharesOutstanding"))})
+    body = json.dumps(rows).encode()
+    cache.put(ckey, ALLOWED["fundamentals"], 200, body, "application/json")
+    return Response(body, media_type="application/json", headers={"X-Cache": "miss"})
 
 
 @app.get("/api/minutes")

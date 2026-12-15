@@ -13,12 +13,14 @@ step. Charts use TradingView Lightweight Charts 4.2.3, bundled in `terminal/stat
 
 | Path | Contents |
 |---|---|
-| `terminal/app.py` | FastAPI server: `/api/eodhd/<path>` proxy with an endpoint allow-list (`ALLOWED`) and per-endpoint cache times, `/api/minutes`, `/api/stream` (server-sent events from EODHD WebSockets), `/api/ideas`, `/api/usage`, `/api/health` |
+| `terminal/app.py` | FastAPI server: `/api/eodhd/<path>` proxy with an endpoint allow-list (`ALLOWED`) and per-endpoint cache times, `/api/minutes`, `/api/fund-history` (quarterly equity, net income and shares for XSEC), `/api/stream` (server-sent events from EODHD WebSockets), `/api/ideas`, `/api/usage`, `/api/health` |
 | `terminal/static/terminal.js` | Every screen. `SECURITY` maps security functions (`AAPL DES`), `GLOBAL` maps market screens (`WEI`), `COVERAGE` lists the data sets |
 | `terminal/static/functions.js` | One definition per function (`window.QF`): name, group, search words, fields, next steps; the parser `parse()` and writer `build()` of command lines |
 | `terminal/static/assist.js` | Function finder, typing hints, settings strip, next-step buttons, symbol menu and the `HELP` pages, all built from `functions.js` |
+| `terminal/static/research.js` | `GRID`, `WF` and `XSEC`: grids of base-strategy runs on prices loaded once, walk-forward folds, cross-sectional sorts |
 | `terminal/static/analytics.js` | Pure calculation functions (`window.QA`): returns, CAGR, volatility, Sharpe, Sortino, drawdowns, rolling returns, correlation, seasonality, rule backtest, portfolio, earnings reaction |
 | `tests/test_proxy.py` | Server tests against a fake EODHD (`httpx.MockTransport`) |
+| `tests/test_research.py` | Checks the grid summary, walk-forward and cross-sectional calculations against Python |
 | `tests/test_analytics.py` | Runs `analytics.js` under Node and compares each function with an independent Python calculation |
 | `tests/test_browser.py` | Runs the page in Chromium and WebKit with Playwright against a simulated EODHD; fails on any JavaScript error |
 | `docs/commands.md` | Every command, button and shortcut |

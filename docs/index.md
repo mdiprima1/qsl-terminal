@@ -13,6 +13,30 @@ QSL Terminal is a free, open-source market terminal that runs in your browser on
 
 ## Screenshots
 
+**`GRID ROT SPY EFA EEM TLT GLD LB 1-12 TOP 1-3` — Sharpe ratio for every combination of two settings, with the best setting, its neighbours and the isolated peak**
+
+![Sharpe ratio of a momentum rotation for 36 combinations of lookback and number of assets held](screenshots/parameter-grid.png)
+
+**`WF ROT SPY EFA EEM TLT GLD LB 1-12 TOP 1-3 FIT 5Y TEST 1Y` — walk-forward test: in-sample and out-of-sample Sharpe, the folds and the setting chosen each year**
+
+![Walk-forward test: the setting chosen on five years, run on the next year, against equal weight](screenshots/walk-forward.png)
+
+**`XSEC GSPC.INDX MOM Q5 M 2004` — S&P 500 members sorted on momentum: information coefficient, returns by group and how fast the signal fades**
+
+![S&P 500 members sorted on 12-1 month momentum into five groups](screenshots/cross-sectional-sort.png)
+
+**Ctrl K — the function finder searches every function by code, name or plain words; under each command line, the settings strip**
+
+![The function finder searching for dividend, over four panels with their settings strips](screenshots/function-finder.png)
+
+**Typing hints — the settings of the function being typed, what each means and its current value; Tab completes**
+
+![Typing hints listing the settings of ROT while the command is typed](screenshots/typing-hints.png)
+
+**Symbol menu — a click on a symbol in any table or news line opens a menu of functions; Ctrl and click opens the next panel**
+
+![The menu of functions that opens on a symbol in the US movers table](screenshots/symbol-menu.png)
+
 **`SPRD SPY QQQ` — price ratio, z-score with entry and exit bands, and a mean-reversion backtest**
 
 ![SPY against QQQ spread](screenshots/pair-spread.png)
@@ -79,6 +103,7 @@ QSL Terminal is a free, open-source market terminal that runs in your browser on
 - A cross-asset home screen: about 50 markets, US movers, futures prices and the next two days of releases and earnings.
 - All 47 data sets in the EODHD All-In-One plan: prices (end-of-day, intraday, live, tick), fundamentals, financial statements, earnings, dividends, insider trades, SEC filings, news and sentiment, calendars, US Treasury and central-bank rates, government bonds, credit and sovereign risk, commodities, property prices, macro indicators, screener.
 - Comparisons: countries on one World Bank indicator, stocks with industry peers, total returns with the compound annual growth rate.
+- Robustness tools: parameter maps (`GRID`), walk-forward tests (`WF`) and cross-sectional sorts of index members (`XSEC`).
 - Research tools: risk and return statistics, correlation tables, seasonality, quick rule backtests, rebalanced portfolios, price reaction to earnings.
 - Live streaming of US trades, currencies and crypto; export of every table to CSV and every chart to PNG; a research-idea log.
 - The API key stays on the server. Python (FastAPI) server, plain JavaScript page, no build step.
