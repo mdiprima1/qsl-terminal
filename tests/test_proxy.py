@@ -20,8 +20,11 @@ def fake_eodhd(request: httpx.Request) -> httpx.Response:
 
 
 @pytest.fixture()
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     CALLS.clear()
+    monkeypatch.setattr(term, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(term, "USERS", {})
+    monkeypatch.setattr(term, "DAILY_LIMIT", 0)
     monkeypatch.setattr(term, "KEY", "SECRETKEY123")
     monkeypatch.setattr(term, "cache", term.TTLCache(10))
     monkeypatch.setattr(term, "client", httpx.AsyncClient(base_url=term.UPSTREAM, transport=httpx.MockTransport(fake_eodhd)))
@@ -108,3 +111,80 @@ def test_ideas_round_trip(client, monkeypatch, tmp_path):
     assert client.get("/api/ideas").json() == []
     assert client.get("/api/ideas", params={"status": "done"}).json()[0]["id"] == idea
     assert client.post(f"/api/ideas/{idea}/status", json={"status": "deleted"}).status_code == 400
+
+
+
+def test_built_in_login(client, monkeypatch):
+    import base64
+    monkeypatch.setattr(term, "USERS", {"ann": "s3cret"})
+    assert client.get("/api/ideas").status_code == 401
+    assert client.get("/api/health").status_code == 200  # monitoring stays open
+    bad = base64.b64encode(b"ann:wrong").decode()
+    assert client.get("/api/ideas", headers={"Authorization": "Basic " + bad}).status_code == 401
+    good = {"Authorization": "Basic " + base64.b64encode(b"ann:s3cret").decode()}
+    client.post("/api/ideas", json={"note": "n"}, headers={**good, "X-Remote-User": "someone-else"})
+    assert client.get("/api/ideas", headers=good).json()[0]["author"] == "ann"  # the login wins over the header
+
+
+def test_daily_call_limit_counts_weighted_calls(client, monkeypatch):
+    monkeypatch.setattr(term, "DAILY_LIMIT", 15)
+    assert client.get("/api/eodhd/fundamentals/AAPL.US").status_code == 200   # weight 10
+    assert client.get("/api/eodhd/fundamentals/AAPL.US").status_code == 200   # cached: free
+    assert client.get("/api/eodhd/eod/AAPL.US").status_code == 200            # weight 1 -> 11
+    r = client.get("/api/eodhd/fundamentals/MSFT.US")                          # 11 + 10 > 15
+    assert r.status_code == 429 and "daily limit" in r.json()["error"]
+    assert term.calls_today() == 11
+
+
+def test_workspaces_are_per_user(client):
+    body = {"layout": "4", "panels": ["MKT", "MOVERS", "FUT", "DAY"]}
+    assert client.put("/api/workspaces/Morning", json=body, headers={"X-Remote-User": "ann"}).status_code == 200
+    assert client.get("/api/workspaces", headers={"X-Remote-User": "ann"}).json()[0]["panels"][2] == "FUT"
+    assert client.get("/api/workspaces", headers={"X-Remote-User": "bob"}).json() == []
+    assert client.put("/api/workspaces/x", json={"panels": ["A"]}).status_code == 400
+    assert client.delete("/api/workspaces/Morning", headers={"X-Remote-User": "ann"}).status_code == 200
+
+
+def test_watchlist_setting(client):
+    assert client.get("/api/settings/watchlist").json()["value"] is None
+    assert client.put("/api/settings/watchlist", json={"value": ["SPY", "GLD"]}).status_code == 200
+    assert client.get("/api/settings/watchlist").json()["value"] == ["SPY", "GLD"]
+    assert client.put("/api/settings/watchlist", json={"value": "SPY"}).status_code == 400
+    assert client.get("/api/settings/password").status_code == 404
+
+
+def test_version_one_ideas_file_is_carried_over(monkeypatch, tmp_path):
+    import sqlite3
+    old = sqlite3.connect(tmp_path / "ideas.db")
+    old.execute("CREATE TABLE ideas (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, author TEXT, symbol TEXT, command TEXT, note TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open')")
+    old.execute("INSERT INTO ideas (created_at, note) VALUES ('2026-12-15T00:00:00Z', 'kept')")
+    old.commit(); old.close()
+    monkeypatch.setattr(term, "DATA_DIR", tmp_path)
+    with term.db() as con:
+        assert con.execute("SELECT note FROM ideas").fetchone()[0] == "kept"
+    assert (tmp_path / "terminal.db").exists() and not (tmp_path / "ideas.db").exists()
+
+
+def test_plugin_adds_route_and_script(monkeypatch, tmp_path):
+    import importlib
+    import sys
+    (tmp_path / "demo_plugin.py").write_text(
+        "from pathlib import Path\n"
+        "JS_FILE = str(Path(__file__).with_suffix('.js'))\n"
+        "def register(app, terminal):\n"
+        "    @app.get('/api/demo')\n"
+        "    async def demo():\n"
+        "        return {'ok': True, 'has_cache': hasattr(terminal, 'cache')}\n")
+    (tmp_path / "demo_plugin.js").write_text("window.DEMO = 1;")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setenv("TERMINAL_PLUGINS", "demo_plugin")
+    sys.modules.pop("terminal.app", None)
+    mod = importlib.import_module("terminal.app")
+    try:
+        c = TestClient(mod.app)
+        assert c.get("/api/demo").json() == {"ok": True, "has_cache": True}
+        assert "window.DEMO = 1;" in c.get("/api/plugins.js").text
+        assert c.get("/api/health").json()["plugins"] == ["demo_plugin"]
+    finally:
+        sys.modules.pop("terminal.app", None)
+        importlib.import_module("terminal.app")

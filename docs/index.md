@@ -1,6 +1,6 @@
 ---
 title: QSL Terminal — open-source market terminal on the EODHD API
-description: A free, self-hosted, keyboard-driven market terminal in the browser. Four panels, cross-asset overview, every EODHD All-In-One data set, research tools, live streaming. MIT licence.
+description: A free, self-hosted, keyboard-driven market terminal in the browser. Four panels, cross-asset overview, every EODHD All-In-One data set, research tools, live streaming. MIT license.
 ---
 
 # QSL Terminal
@@ -9,7 +9,7 @@ QSL Terminal is a free, open-source market terminal that runs in your browser on
 
 ![The four-panel home screen](screenshot.png)
 
-**Source code, install guide and licence:** [github.com/mdiprima1/qsl-terminal](https://github.com/mdiprima1/qsl-terminal)
+**Source code, install guide and license:** [github.com/mdiprima1/qsl-terminal](https://github.com/mdiprima1/qsl-terminal)
 
 ## Features
 
@@ -26,4 +26,4 @@ QSL Terminal is a free, open-source market terminal that runs in your browser on
 - [Running it on a server](deploy.md)
 - [Summary for AI models (llms.txt)](llms.txt)
 
-Made by Quant Strategy Lab (QSL). MIT licence. An information tool; it gives no investment advice.
+Made by Quant Strategy Lab (QSL). MIT license. An information tool; it gives no investment advice.

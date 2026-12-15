@@ -11,5 +11,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - run: pip install -r requirements.txt pytest
-      - run: python -m pytest -q
+      - run: pip install -r requirements.txt pytest playwright
+      - run: python -m playwright install --with-deps chromium webkit
+      - run: python -m pytest -q -rs
+        env:
+          CI: "true"
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/Dockerfile -t qsl-terminal .
+      - run: |
+          docker run -d --name qslterm -p 8210:8210 -e TERMINAL_PASSWORD=ci-test qsl-terminal
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8210/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8210/api/health | grep -q '"version":"1.1.0"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8210/)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u terminal:ci-test http://127.0.0.1:8210/)" = "200"
+          echo "container serves the page behind the built-in login"
