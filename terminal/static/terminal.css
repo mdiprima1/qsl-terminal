@@ -210,3 +210,29 @@ button.ist { font-size: 10px; padding: 0 4px; margin-left: 4px; }
   #f1btn { display: none; }
   .sfrun { margin-left: 0; }
 }
+
+/* Version 1.4: GRID heatmap, WF folds, XSEC, summary cards (research.js). */
+.gridmap { overflow-x: auto; }
+table.heat { width: auto; min-width: 60%; }
+table.heat th { text-align: center; position: static; }
+table.heat td.gcell { text-align: center; cursor: pointer; color: #fff; min-width: 46px; border: 1px solid #0b0d10; }
+table.heat td.gcell:hover { outline: 1px solid var(--text); }
+table.heat td.best { outline: 2px solid var(--amber); outline-offset: -2px; font-weight: 700; }
+table.heat td.iso { outline: 2px dashed var(--blue); outline-offset: -2px; }
+.sw { display: inline-block; width: 12px; height: 10px; vertical-align: middle; margin-right: 3px; }
+.sw.best { border: 2px solid var(--amber); }
+.sw.iso { border: 2px dashed var(--blue); }
+.sw.fitc { background: #3a5a7a; }
+.sw.testc { background: var(--amber); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; margin: 8px 0; }
+.card { border: 1px solid var(--line); padding: 4px 7px; background: #080a0d; }
+.card .ch { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+.card .cv { color: var(--amber); font-size: 18px; font-weight: 700; margin: 1px 0; }
+.card .cs { color: var(--muted); font-size: 11px; }
+.folds .fold { display: grid; grid-template-columns: 60px 1fr 260px; gap: 8px; align-items: center; margin: 2px 0; font-size: 11px; }
+.folds .ft { position: relative; height: 10px; background: #0d1015; border: 1px solid var(--line); }
+.folds .ff, .folds .fx { position: absolute; top: 0; bottom: 0; }
+.folds .ff { background: #3a5a7a; }
+.folds .fx { background: var(--amber); }
+.warnbox { border: 1px solid var(--amber-dim); background: #1a1206; padding: 4px 8px; margin: 6px 0; color: #e8d2b0; }
+.warnbox b { color: var(--amber); }

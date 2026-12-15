@@ -16,6 +16,11 @@ def fake_eodhd(request: httpx.Request) -> httpx.Response:
         return httpx.Response(403, text="<html>no</html>", headers={"content-type": "text/html"})
     if "boom" in path:
         return httpx.Response(500, text="error for token " + request.url.params.get("api_token", ""))
+    if path.endswith("fundamentals/FUND.US"):
+        q = {"2024-06-30": {"filing_date": "2024-08-01", "totalStockholderEquity": "500", "commonStockSharesOutstanding": "10"},
+             "2024-03-31": {"filing_date": "2024-05-01", "totalStockholderEquity": "480", "commonStockSharesOutstanding": "10"}}
+        inc = {"2024-06-30": {"netIncome": "12"}, "2024-03-31": {"netIncome": None}}
+        return httpx.Response(200, json={"General": {"Name": "x"}, "Financials": {"Balance_Sheet": {"quarterly": q}, "Income_Statement": {"quarterly": inc}}})
     return httpx.Response(200, json={"path": path, "fmt": request.url.params.get("fmt")})
 
 
@@ -188,3 +193,13 @@ def test_plugin_adds_route_and_script(monkeypatch, tmp_path):
     finally:
         sys.modules.pop("terminal.app", None)
         importlib.import_module("terminal.app")
+
+
+def test_fund_history_returns_only_the_quarterly_fields(client):
+    r = client.get("/api/fund-history/FUND.US")
+    assert r.status_code == 200
+    assert r.json() == [{"date": "2024-03-31", "filed": "2024-05-01", "equity": 480.0, "netIncome": None, "shares": 10.0},
+                        {"date": "2024-06-30", "filed": "2024-08-01", "equity": 500.0, "netIncome": 12.0, "shares": 10.0}]
+    assert "SECRETKEY123" not in r.text
+    assert client.get("/api/fund-history/FUND.US").headers["X-Cache"] == "hit"
+    assert client.get("/api/fund-history/..%2Fetc").status_code in (400, 404)

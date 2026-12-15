@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 — 15 December 2026
+
+Three screens that test whether a strategy idea holds up beyond its best backtest. Their calculations are in `analytics.js` and are checked against an independent Python calculation (`tests/test_research.py`).
+
+- **`GRID`: parameter map.** Runs `BT`, `SPRD`, `ROT` or `EVT` once for every combination of one or two settings written as ranges (`LB 1-12`, `SMA 50-250/25`), on prices loaded once. Each cell is one run with the base screen's own rules, measured over one common period; a browser test checks that a cell equals the base screen's figure. Shows Sharpe, CAGR, maximum drawdown or turnover, the best setting and the median of its eight neighbours, the isolated peak (the setting that beats its own neighbours by the most), and how many settings beat the baseline (buy and hold, equal weight or zero). Clicking a cell opens that run.
+- **`WF`: walk-forward test.** On each fitting period of 2 to 10 years, the grid's best setting by Sharpe or CAGR is chosen and run on the next calendar year or years. The trade between two chosen settings is charged at the strategy's cost. Shows the out-of-sample line against the baseline, the folds, in-sample and out-of-sample Sharpe, their ratio and the setting changes.
+- **`XSEC`: cross-sectional sort.** Ranks the current members of the S&P 500, Nasdaq 100 or Dow Jones each month or quarter on 12-1 momentum, low volatility, 1-month reversal, book-to-price or return on equity, in 3, 5 or 10 groups. Shows the information coefficient (mean, t-statistic, share positive, decay over 12 months), returns by group, the top group less the bottom, turnover, and a warning that today's members leave out companies that left the index. Value and quality use only quarterly statements already filed at each date, through the new server route `/api/fund-history/<symbol>`, which passes four fields instead of the full fundamentals answer.
+- **`ROT` costs.** `COST bps` charges each change of holdings per unit of weight traded; the default stays 0. `GRID` and `WF` charge 5.
+- Definitions, settings strips with from–to controls for ranges, and next steps for the three screens; `BT`, `ROT`, `SPRD` and `EVT` offer `GRID` and `WF` as next steps.
+
 ## 1.3.0 — 15 December 2026
 
 Every function can now be found and run without knowing its command. The command line works as before.

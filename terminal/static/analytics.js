@@ -364,9 +364,10 @@
   };
 
   /* Momentum rotation: at each month end, rank the assets by their return since the month end `lookback` months earlier and hold the
-   * top `top` in equal weight for the next month. With `absolute`, an asset is held only if its own return is above the
+   * top `top` in equal weight for the next month. A change of holdings costs `costBps` per unit of weight traded (sum of
+   * |change in weight| over the assets), charged on the first day the new holdings earn; 0 by default, as ROT shows. With `absolute`, an asset is held only if its own return is above the
    * T-bill return over the lookback (else its share earns the T-bill). Benchmark: equal weight in all, monthly. */
-  function rotation(seriesList, names, { lookback = 12, top = 1, absolute = false, rf = null } = {}) {
+  function rotation(seriesList, names, { lookback = 12, top = 1, absolute = false, rf = null, costBps = 0 } = {}) {
     const al = align(seriesList);
     const dates = al[0].map((p) => p.date);
     const n = dates.length, k = al.length;
@@ -376,13 +377,17 @@
     let hold = null; // array of weights per asset, cash = 1 - sum
     const eq = [{ date: dates[0], value: 1 }], bm = [{ date: dates[0], value: 1 }];
     const picks = [];
+    const cost = costBps / 10000;
+    const weights = [new Array(k).fill(0)]; // weights[i]: risky weights decided at close i, earned on day i + 1
+    let pendingTurn = 0;
     let bmHold = new Array(k).fill(1 / k);
     for (let i = 1; i < n; i++) {
       const rets = al.map((s) => s[i].value / s[i - 1].value - 1);
       const rfd = rfAt(dates[i]);
       let r = 0;
       if (hold) { const cash = 1 - hold.reduce((x, y) => x + y, 0); r = hold.reduce((acc, w, j) => acc + w * rets[j], 0) + cash * rfd; }
-      eq.push({ date: dates[i], value: eq[i - 1].value * (1 + r) });
+      eq.push({ date: dates[i], value: eq[i - 1].value * (1 + r) * (1 - pendingTurn * cost) });
+      pendingTurn = 0;
       let bv = 0; bmHold = bmHold.map((w, j) => { const x = w * (1 + rets[j]); bv += x; return x; });
       bm.push({ date: dates[i], value: bv });
       if (monthEnd(i)) {
@@ -393,16 +398,19 @@
           const tr = al.map((s) => s[i].value / s[j0].value - 1);
           let rfCum = 1; for (let q = j0 + 1; q <= i; q++) rfCum *= 1 + rfAt(dates[q]);
           const order = tr.map((x, j) => [x, j]).sort((x, y) => y[0] - x[0]).slice(0, top);
+          const prev = hold || new Array(k).fill(0);
           hold = new Array(k).fill(0);
           const chosen = [];
           order.forEach(([x, j]) => { if (!absolute || x > rfCum - 1) { hold[j] = 1 / top; chosen.push(names[j]); } });
+          pendingTurn = hold.reduce((acc, w, j) => acc + Math.abs(w - prev[j]), 0);
           picks.push({ date: dates[i], held: chosen.length ? chosen.join(", ") : "cash", returns: tr });
         }
       }
+      weights.push(hold ? hold.slice() : new Array(k).fill(0));
     }
     const start = picks.length ? picks[0].date : dates[0];
     const trim = (s) => { const t = s.filter((p) => p.date >= start); return t.map((p) => ({ date: p.date, value: p.value / t[0].value })); };
-    return { equity: trim(eq), benchmark: trim(bm), picks, start };
+    return { equity: trim(eq), benchmark: trim(bm), picks, start, full: eq, fullBenchmark: bm, weights };
   }
 
   /* Rolling statistics over `w` trading days: annualised return, volatility, Sharpe (over the T-bill), and beta and
@@ -430,8 +438,256 @@
     return out;
   }
 
+
+  /* ---------- version 1.4: parameter grids, walk-forward tests and cross-sectional sorts ---------- */
+
+  /* One-way turnover of a change in weights: the larger of total buys and total sells. A full switch from one asset to
+   * another, or a move from cash into one asset, is 1 (100%). */
+  function oneWay(prev, next) {
+    let buy = 0, sell = 0;
+    for (let j = 0; j < next.length; j++) { const d = next[j] - (prev[j] || 0); if (d > 0) buy += d; else sell -= d; }
+    return Math.max(buy, sell);
+  }
+  /* Figures of one strategy run on its daily equity line: Sharpe over the T-bill, CAGR, MaxDD and, when the daily risky
+   * weights are given (weights[i] decided at close i), one-way turnover a year. */
+  function runMetrics(equity, opts = {}) {
+    const st = stats(equity, { rf: opts.rf });
+    const out = { sharpe: st.sharpe, cagr: st.cagr, maxDd: st.maxDd, vol: st.vol, total: st.total };
+    if (opts.weights && opts.weights.length > 1) {
+      let t = 0;
+      for (let i = 1; i < opts.weights.length; i++) t += oneWay(opts.weights[i - 1], opts.weights[i]);
+      out.turnover = st.years > 0 ? t / st.years : NaN;
+    }
+    return out;
+  }
+
+  /* Values in a grid between `a` and `b` inclusive, `step` apart (rounded to 6 decimals). */
+  function rangeValues(a, b, step) {
+    const out = [];
+    if (!(step > 0) || b < a) return [a];
+    for (let x = a; x <= b + 1e-9; x += step) out.push(Math.round(x * 1e6) / 1e6);
+    return out;
+  }
+  function median(a) {
+    const s = a.filter((x) => isFinite(x)).sort((x, y) => x - y);
+    if (!s.length) return NaN;
+    return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+  }
+  /* Summary of a grid of values (rows x columns). `higher`: whether a higher value is better.
+   *  best       the best cell
+   *  bestNb     median of the up-to-8 cells around the best cell
+   *  isolated   the cell (other than the best) whose value beats the median of its own neighbours by the most
+   *  above      cells better than `baseline`, when a baseline is given */
+  function gridSummary(values, { higher = true, baseline = null } = {}) {
+    const R = values.length, C = R ? values[0].length : 0;
+    const sgn = higher ? 1 : -1;
+    const nb = (r, c) => {
+      const out = [];
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < R && cc >= 0 && cc < C && isFinite(values[rr][cc])) out.push(values[rr][cc]);
+      }
+      return out;
+    };
+    let best = null, iso = null, above = 0, total = 0;
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const v = values[r][c];
+      if (!isFinite(v)) continue;
+      total++;
+      if (baseline !== null && isFinite(baseline) && sgn * (v - baseline) > 0) above++;
+      if (!best || sgn * (v - best.v) > 0) best = { r, c, v };
+    }
+    if (best) best.nbMedian = median(nb(best.r, best.c));
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const v = values[r][c];
+      if (!isFinite(v) || (best && r === best.r && c === best.c)) continue;
+      const m = median(nb(r, c));
+      if (!isFinite(m)) continue;
+      const gap = sgn * (v - m);
+      if (!iso || gap > iso.gap) iso = { r, c, v, nbMedian: m, gap };
+    }
+    return { best, isolated: iso, above: baseline === null ? null : above, total };
+  }
+
+  /* Walk-forward test over a set of candidate runs that share one date line.
+   *  dates      the common trading days; returns[c][i] is candidate c's return on day i (returns[c][0] unused)
+   *  Each fold fits on the `fitYears` calendar years before its test window and tests on the next `testYears`; the
+   *  candidate with the best `pick` ("sharpe" or "cagr") on the fitting window runs in the test window. Test windows
+   *  follow each other without gaps from dates[0] + fitYears (moved to the next 1 January with `calendar`) to the last
+   *  date; the last may be partial.
+   *  weights[c][i] (optional): risky weights candidate c decides at close i. At a change of candidate the portfolio
+   *  trades from the old candidate's holdings to the new one's, and the cost is corrected to that trade
+   *  (`costBps` per unit of weight traded, as the strategies charge).
+   *  rf[i]: daily risk-free return on day i (optional); bench[i]: baseline return on day i (optional). */
+  function walkForward(dates, returnsByCand, { fitYears = 5, testYears = 1, pick = "sharpe", rf = null, weights = null, costBps = 0, bench = null, calendar = true } = {}) {
+    const n = dates.length, C = returnsByCand.length;
+    const addYears = (d, y) => { const t = new Date(d + "T00:00:00Z"); t.setUTCMonth(t.getUTCMonth() + Math.round(y * 12)); return t.toISOString().slice(0, 10); };
+    const idx = (d) => { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (dates[m] < d) lo = m + 1; else hi = m; } return lo; }; // first day >= d
+    const rfAt = (i) => (rf ? rf[i] || 0 : 0);
+    const score = (c, a, b) => { // days a..b-1
+      const r = returnsByCand[c].slice(a, b), ex = r.map((x, k) => x - rfAt(a + k));
+      const sharpe = (mean(ex) / std(ex)) * Math.sqrt(252);
+      const g = r.reduce((acc, x) => acc * (1 + x), 1);
+      const yrs = (b - a) / 252;
+      return { sharpe, cagr: yrs > 0 ? Math.pow(g, 1 / yrs) - 1 : NaN };
+    };
+    const cost = costBps / 10000;
+    const folds = [], oos = [], oosDates = [], oosIdx = [], baseR = [];
+    // With `calendar`, the first test window starts on the first 1 January on or after dates[0] + fitYears, so test
+    // windows are calendar years; its fitting window is the fitYears before that date.
+    let testStart = addYears(dates[0], fitYears), prevCand = null;
+    if (calendar && testStart.slice(5) !== "01-01") testStart = `${Number(testStart.slice(0, 4)) + 1}-01-01`;
+    while (true) {
+      const a = idx(testStart);
+      if (a >= n) break;
+      const testEnd = addYears(testStart, testYears);
+      const b = Math.min(n, idx(testEnd));
+      const f0 = idx(addYears(testStart, -fitYears));
+      let bestC = 0, bestS = null;
+      for (let c = 0; c < C; c++) {
+        const s = score(c, Math.max(1, f0), a);
+        const v = pick === "cagr" ? s.cagr : s.sharpe;
+        if (isFinite(v) && (!bestS || v > (pick === "cagr" ? bestS.cagr : bestS.sharpe))) { bestC = c; bestS = s; }
+      }
+      let g = 1, gb = 1;
+      for (let i = a; i < b; i++) {
+        let r = returnsByCand[bestC][i];
+        if (i === a && weights && prevCand !== null && prevCand !== bestC && i >= 2) {
+          const wNew = weights[bestC][i - 1], wNewPrev = weights[bestC][i - 2], wOld = weights[prevCand][i - 2];
+          const own = wNew.reduce((s, w, j) => s + Math.abs(w - wNewPrev[j]), 0);
+          const real = wNew.reduce((s, w, j) => s + Math.abs(w - wOld[j]), 0);
+          r = (1 + r) / (1 - own * cost) * (1 - real * cost) - 1;
+        }
+        oos.push(r); oosDates.push(dates[i]); oosIdx.push(i);
+        g *= 1 + r;
+        if (bench) { gb *= 1 + bench[i]; baseR.push(bench[i]); }
+      }
+      folds.push({ fitStart: dates[Math.max(0, f0)], fitEnd: dates[a - 1], testStart: dates[a], testEnd: dates[b - 1], cand: bestC,
+        fitSharpe: bestS ? bestS.sharpe : NaN, fitCagr: bestS ? bestS.cagr : NaN, testReturn: g - 1, baseReturn: bench ? gb - 1 : NaN,
+        partial: idx(testEnd) >= n });
+      prevCand = bestC;
+      if (b >= n) break;
+      testStart = testEnd;
+    }
+    const ex = oos.map((r, k) => r - rfAt(oosIdx[k]));
+    const oosSharpe = (mean(ex) / std(ex)) * Math.sqrt(252);
+    const isSharpe = mean(folds.map((f) => f.fitSharpe).filter(isFinite));
+    const equity = [{ date: oosIdx.length ? dates[Math.max(0, oosIdx[0] - 1)] : dates[0], value: 1 }];
+    oos.forEach((r, k) => equity.push({ date: oosDates[k], value: equity[equity.length - 1].value * (1 + r) }));
+    let base = null;
+    if (bench) { base = [{ date: equity[0].date, value: 1 }]; baseR.forEach((r, k) => base.push({ date: oosDates[k], value: base[base.length - 1].value * (1 + r) })); }
+    let changes = 0;
+    for (let k = 1; k < folds.length; k++) if (folds[k].cand !== folds[k - 1].cand) changes++;
+    return { folds, equity, base, oosSharpe, isSharpe, ratio: oosSharpe / isSharpe, changes,
+      beatBase: bench ? folds.filter((f) => f.testReturn > f.baseReturn).length : null };
+  }
+
+  /* Spearman rank correlation; tied values share the average rank. */
+  function ranks(a) {
+    const o = a.map((x, i) => [x, i]).sort((x, y) => x[0] - y[0]);
+    const r = new Array(a.length);
+    for (let i = 0; i < o.length;) {
+      let j = i; while (j + 1 < o.length && o[j + 1][0] === o[i][0]) j++;
+      for (let k = i; k <= j; k++) r[o[k][1]] = (i + j) / 2 + 1;
+      i = j + 1;
+    }
+    return r;
+  }
+  function spearman(a, b) { return correlation(ranks(a), ranks(b)); }
+
+  /* Cross-sectional sort.
+   *  prices[sym]: [{date, value (dividend-adjusted close), close (raw close)}], daily or monthly; the last value of each
+   *  calendar month is used. fund[sym] (value and quality only): quarterly [{date, filed, equity, netIncome, shares}].
+   *  Signals, known at the month-end close t (m = months back):
+   *    MOM      return from t-12 to t-1 (12-1 momentum)          REV      minus the return from t-1 to t
+   *    LOWVOL   minus the standard deviation of the last 36 monthly returns (at least 24)
+   *    VALUE    book equity / market value (shares x raw close) from the latest quarter filed by t
+   *    QUALITY  net income of the last four quarters filed by t / book equity
+   *  Every `hold` months from the first month end on or after `from`, the stocks with a signal and a price `hold`
+   *  months later are ranked and split into `groups` equal groups (group 1 the lowest signal), held equal weight for
+   *  `hold` months, without costs. IC is the Spearman correlation of the signal with that forward return. IC decay k is
+   *  the correlation of the signal with the single month k months ahead (k = 1..12). rfAnnual(date): annual T-bill %. */
+  function crossSection(prices, { signal = "MOM", groups = 5, hold = 1, from = "1900-01", fund = null, rfAnnual = null } = {}) {
+    const monthly = {};
+    const allMonths = new Set();
+    for (const [sym, rows] of Object.entries(prices)) {
+      const m = new Map();
+      for (const r of rows) if (r && r.value > 0) m.set(r.date.slice(0, 7), r);
+      monthly[sym] = m;
+      m.forEach((_, k) => allMonths.add(k));
+    }
+    const months = [...allMonths].sort();
+    const mi = new Map(months.map((k, i) => [k, i]));
+    const px = (sym, t) => { const r = t >= 0 && t < months.length ? monthly[sym].get(months[t]) : null; return r ? r : null; };
+    const val = (sym, t) => { const r = px(sym, t); return r ? r.value : null; };
+    const syms = Object.keys(prices);
+    const sig = (sym, t) => {
+      const p = val(sym, t);
+      if (p === null) return null;
+      if (signal === "MOM") { const a = val(sym, t - 12), b = val(sym, t - 1); return a && b ? b / a - 1 : null; }
+      if (signal === "REV") { const a = val(sym, t - 1); return a ? -(p / a - 1) : null; }
+      if (signal === "LOWVOL") {
+        const rs = [];
+        for (let k = t - 35; k <= t; k++) { const a = val(sym, k - 1), b = val(sym, k); if (a && b) rs.push(b / a - 1); }
+        return rs.length >= 24 ? -std(rs) : null;
+      }
+      const q = (fund && fund[sym] || []).filter((x) => x.filed && x.filed.slice(0, 7) <= months[t]).sort((x, y) => (x.date < y.date ? -1 : 1));
+      if (!q.length) return null;
+      const last = q[q.length - 1];
+      if (!(last.equity > 0)) return null;
+      if (signal === "VALUE") { const raw = px(sym, t).close; return last.shares > 0 && raw > 0 ? last.equity / (last.shares * raw) : null; }
+      if (signal === "QUALITY") {
+        const l4 = q.slice(-4);
+        if (l4.length < 4 || l4.some((x) => !isFinite(x.netIncome))) return null;
+        return l4.reduce((s, x) => s + x.netIncome, 0) / last.equity;
+      }
+      return null;
+    };
+    const start = months.findIndex((k) => k >= from.slice(0, 7));
+    const periods = [], decay = Array.from({ length: 12 }, () => []);
+    let prevGroups = null;
+    for (let t = start < 0 ? months.length : start; t + hold < months.length; t += hold) {
+      const rows = [];
+      for (const sym of syms) {
+        const s = sig(sym, t), a = val(sym, t), b = val(sym, t + hold);
+        if (s !== null && isFinite(s) && a && b) rows.push({ sym, s, r: b / a - 1 });
+      }
+      if (rows.length < groups * 2) continue;
+      rows.sort((x, y) => x.s - y.s);
+      const G = Array.from({ length: groups }, () => []);
+      rows.forEach((x, i) => G[Math.floor((i * groups) / rows.length)].push(x));
+      const gr = G.map((g) => mean(g.map((x) => x.r)));
+      const turn = prevGroups ? G.map((g, j) => { const old = prevGroups[j]; return g.filter((x) => !old.has(x.sym)).length / g.length; }) : null;
+      prevGroups = G.map((g) => new Set(g.map((x) => x.sym)));
+      const rfp = rfAnnual ? (rfAnnual(months[t]) || 0) / 100 * hold / 12 : 0;
+      periods.push({ month: months[t], n: rows.length, sizes: G.map((g) => g.length), groupRets: gr, ic: spearman(rows.map((x) => x.s), rows.map((x) => x.r)), turnover: turn, rf: rfp });
+      for (let k = 1; k <= 12; k++) {
+        const pr = [];
+        for (const x of rows) { const a = val(x.sym, t + k - 1), b = val(x.sym, t + k); if (a && b) pr.push([x.s, b / a - 1]); }
+        if (pr.length >= groups * 2) decay[k - 1].push(spearman(pr.map((q) => q[0]), pr.map((q) => q[1])));
+      }
+    }
+    const per = 12 / hold;
+    const groupStats = Array.from({ length: groups }, (_, j) => {
+      const r = periods.map((p) => p.groupRets[j]), ex = periods.map((p) => p.groupRets[j] - p.rf);
+      const g = r.reduce((acc, x) => acc * (1 + x), 1);
+      const tv = periods.filter((p) => p.turnover).map((p) => p.turnover[j]);
+      return { annual: r.length ? Math.pow(g, per / r.length) - 1 : NaN, vol: std(r) * Math.sqrt(per), sharpe: (mean(ex) / std(ex)) * Math.sqrt(per),
+        stocks: mean(periods.map((p) => p.sizes[j])), turnover: mean(tv) };
+    });
+    const ls = periods.map((p) => p.groupRets[groups - 1] - p.groupRets[0]);
+    const lsG = ls.reduce((acc, x) => acc * (1 + x), 1);
+    const longShort = { annual: ls.length ? Math.pow(lsG, per / ls.length) - 1 : NaN, vol: std(ls) * Math.sqrt(per), sharpe: (mean(ls) / std(ls)) * Math.sqrt(per),
+      turnover: mean(periods.filter((p) => p.turnover).map((p) => p.turnover[groups - 1] + p.turnover[0])) };
+    const ics = periods.map((p) => p.ic).filter(isFinite);
+    return { periods, groupStats, longShort, icMean: mean(ics), icStd: std(ics), icT: mean(ics) / (std(ics) / Math.sqrt(ics.length)),
+      icPositive: ics.length ? ics.filter((x) => x > 0).length / ics.length : NaN, icCount: ics.length, decay: decay.map((a) => mean(a)),
+      start: periods.length ? periods[0].month : null, end: periods.length ? months[months.indexOf(periods[periods.length - 1].month) + hold] : null, stocks: syms.length };
+  }
+
   const api = { returns, mean, std, cagr, stats, drawdowns, periodReturns, rolling, align, correlation, seasonality, backtest, portfolio, earningsReaction, smaSeries,
-    spread, rsiSeries, eventStudy, conditions, rotation, rollingStats };
+    spread, rsiSeries, eventStudy, conditions, rotation, rollingStats, rfLookup, oneWay, runMetrics, rangeValues, median, gridSummary, walkForward, ranks, spearman, crossSection };
   root.QA = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

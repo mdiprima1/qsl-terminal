@@ -117,7 +117,8 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
           help: "days in the average, or months of momentum", def: (v) => ({ SMAX: 50, MOM: 12 }[v.rule] || 200), min: 1, step: 1 },
         { key: "n2", type: "number", label: "Slow, days", help: "days in the slow average", def: 200, min: 1, step: 1, show: (v) => v.rule === "SMAX" },
         per("MAX"), { key: "cost", type: "number", kw: "COST", label: "Cost", unit: "bps", help: "cost of each switch, in basis points", def: 5, min: 0, step: 1 }],
-      [{ code: "STATS", label: "Return and risk" }, { code: "EVT", label: "Event study", cmd: (v) => `EVT ${shortSym(v.sym || "SPY")} DD 20` }, { code: "ROLL", label: "Rolling" }],
+      [{ code: "GRID", label: "Try a range of settings", cmd: (v) => btGrid("GRID", v) }, { code: "WF", label: "Walk-forward", cmd: (v) => btGrid("WF", v) },
+        { code: "STATS", label: "Return and risk" }],
       { example: "BT SPY SMA 200" }),
     GLB("PORT", "Portfolio", "Weighted portfolio, rebalanced monthly, quarterly or yearly", "Strategy research", "portfolio allocation weights rebalance 60/40 asset mix",
       [{ key: "legs", type: "legs", label: "Holdings", help: "symbols and their weights", min: 1, max: 15 },
@@ -131,7 +132,8 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
         { key: "entry", type: "number", kw: "ENTRY", label: "Entry", unit: "z", help: "z-score that opens a trade", def: 2, min: 0.25, step: 0.25 },
         { key: "exit", type: "number", kw: "EXIT", label: "Exit", unit: "z", help: "z-score that closes it", def: 0.5, min: 0, step: 0.25 },
         { key: "cost", type: "number", kw: "COST", label: "Cost", unit: "bps", help: "basis points per leg per trade", def: 5, min: 0, step: 1 }],
-      [{ code: "CORR", label: "Correlation" }, { code: "COMP", label: "Compare" }], { example: "SPRD SPY QQQ" }),
+      [{ code: "GRID", label: "Try a range of settings", cmd: (v) => `GRID SPRD ${shortSym(v.a || "SPY")} ${shortSym(v.b || "QQQ")} WIN 126-504/63 ENTRY 1-3/0.5` },
+        { code: "CORR", label: "Correlation" }, { code: "COMP", label: "Compare" }], { example: "SPRD SPY QQQ" }),
     GLB("EVT", "Event study", "Forward returns after a condition", "Strategy research", "event study what happened next after drop crash rally drawdown vix spike condition forward returns",
       [{ key: "sym", type: "symbol", label: "Symbol", help: "the asset whose returns are measured", required: true },
         { key: "cond", type: "choice", label: "When", help: "the condition that starts an episode", def: "DROP", required: true, resets: ["n1", "n2"],
@@ -144,13 +146,16 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
         { key: "dir", type: "choice", label: "Is", help: "above or below the level", def: "ABOVE", choices: [["ABOVE", "above"], ["BELOW", "below"]], show: (v) => v.cond === "WHEN" },
         { key: "level", type: "number", label: "Level", help: "the level crossed", def: 30, step: 1, show: (v) => v.cond === "WHEN" },
         per("MAX")],
-      [{ code: "BT", label: "Backtest" }, { code: "SEAS", label: "Seasonality" }], { example: "EVT SPY WHEN VIX.INDX ABOVE 30" }),
+      [{ code: "GRID", label: "Try a range of levels", cmd: (v) => evtGrid(v) }, { code: "BT", label: "Backtest" }, { code: "SEAS", label: "Seasonality" }],
+      { example: "EVT SPY WHEN VIX.INDX ABOVE 30" }),
     GLB("ROT", "Momentum rotation", "Momentum rotation against equal weight", "Strategy research", "rotation momentum relative strength tactical allocation trend switching",
       [syms(12, 2), { key: "lb", type: "number", kw: "LB", label: "Lookback", unit: "months", help: "months of past return used to rank", def: 12, min: 1, max: 12, step: 1 },
         { key: "top", type: "number", kw: "TOP", label: "Assets held", help: "how many top-ranked assets are held", def: 1, min: 1, max: 12, step: 1 },
         { key: "abs", type: "flag", flag: "ABS", label: "Absolute filter", help: "hold cash instead of an asset whose return is below zero" },
+        { key: "cost", type: "number", kw: "COST", label: "Cost", unit: "bps", help: "basis points per unit of weight traded", def: 0, min: 0, step: 1 },
         per("MAX")],
-      [{ code: "CORR", label: "Correlation" }, { code: "COMP", label: "Compare" }, { code: "PORT", label: "Portfolio" }], { example: "ROT SPY EFA EEM TLT GLD LB 12 TOP 1" }),
+      [{ code: "GRID", label: "Try a range of settings", cmd: (v) => rotGrid("GRID", v) }, { code: "WF", label: "Walk-forward", cmd: (v) => rotGrid("WF", v) },
+        { code: "CORR", label: "Correlation" }], { example: "ROT SPY EFA EEM TLT GLD LB 12 TOP 1" }),
     SEC("ERX", "Earnings reaction", "Price reaction to earnings", "Strategy research", "earnings reaction surprise beat miss post earnings drift",
       [per("10Y")], [{ code: "EE", label: "Estimates" }, { code: "FA", label: "Financials" }]),
     GLB("ERX", "Earnings reaction", "Price reaction to earnings across up to 12 companies", "Strategy research", "earnings reaction surprise beat miss post earnings drift",
@@ -158,6 +163,32 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
     GLB("IDEAS", "Research ideas", "Research ideas saved with the pencil button", "Strategy research", "ideas notes log journal saved research to do",
       [{ key: "status", type: "choice", label: "Show", help: "open, done, dropped or all ideas", def: "", choices: [["", "Open"], ["DONE", "Done"], ["DROPPED", "Dropped"], ["ALL", "All"]] }]),
 
+    /* GRID and WF take a base strategy's settings with ranges; XSEC sorts an index's members (version 1.4). */
+    GLB("GRID", "Parameter map", "Parameter heatmap: the strategy once for every combination of two settings", "Strategy research",
+      "grid heatmap parameters robust robustness sensitivity optimisation overfitting settings range",
+      researchFields(["ROT", "BT", "SPRD", "EVT"], true),
+      [{ code: "WF", label: "Walk-forward this grid", cmd: (v) => (["ROT", "BT", "SPRD"].includes(v.base || "ROT") ? "WF " + build(BY.global.GRID, { ...v, metric: undefined, h: undefined }).slice(5) : null) }],
+      { example: "GRID ROT SPY EFA EEM TLT GLD LB 1-12 TOP 1-3" }),
+    GLB("WF", "Walk-forward test", "Walk-forward test: the best grid setting of each fitting period, run on the next unseen period", "Strategy research",
+      "walk forward out of sample validation overfitting robust fit test folds",
+      researchFields(["ROT", "BT", "SPRD"], false).concat([
+        { key: "fit", type: "choice", kw: "FIT", label: "Fit on", help: "years in each fitting period", def: "5Y", emit: "always", choices: [["2Y", "2 years"], ["3Y", "3 years"], ["5Y", "5 years"], ["10Y", "10 years"]] },
+        { key: "test", type: "choice", kw: "TEST", label: "Test on", help: "years in each test period", def: "1Y", emit: "always", choices: [["1Y", "1 year"], ["2Y", "2 years"], ["3Y", "3 years"]] },
+        { key: "pick", type: "choice", kw: "PICK", label: "Pick by", help: "the figure that chooses the setting on each fitting period", def: "SHARPE", choices: [["SHARPE", "best Sharpe"], ["CAGR", "best CAGR"]] }]),
+      [{ code: "GRID", label: "Show the grid", cmd: (v) => "GRID " + build(BY.global.WF, { ...v, fit: undefined, test: undefined, pick: undefined }).slice(3).replace(/ FIT \S+| TEST \S+/g, "") }],
+      { example: "WF ROT SPY EFA EEM TLT GLD LB 1-12 TOP 1-3 FIT 5Y TEST 1Y" }),
+    GLB("XSEC", "Cross-sectional sort", "Cross-sectional sort: an index's members ranked on a signal each month, by group", "Strategy research",
+      "cross section factor momentum low volatility reversal value quality quintile ranking information coefficient ic stocks",
+      [{ key: "univ", type: "choice", label: "Universe", help: "the index whose members are sorted", def: "GSPC.INDX", choices: [["GSPC.INDX", "S&P 500"], ["NDX.INDX", "Nasdaq 100"], ["DJI.INDX", "Dow Jones 30"]] },
+        { key: "signal", type: "choice", label: "Signal", help: "what the stocks are ranked on each month", def: "MOM",
+          choices: [["MOM", "12-1 month momentum"], ["LOWVOL", "low volatility"], ["REV", "1-month reversal"], ["VALUE", "book-to-price"], ["QUALITY", "return on equity"]] },
+        { key: "groups", type: "choice", label: "Groups", help: "how many equal groups", def: "Q5", loose: true, emit: "always", choices: [["Q3", "3"], ["Q5", "5"], ["Q10", "10"]] },
+        { key: "hold", type: "choice", label: "Rebalance", help: "monthly or quarterly", def: "M", loose: true, emit: "always", choices: [["M", "monthly"], ["Q", "quarterly"]] },
+        { key: "from", type: "number", label: "From", help: "the first year of the sort", def: 2004, min: 1995, max: 2030, step: 1 },
+        { key: "m121", type: "flag", flag: "12-1", label: "12-1", help: "the momentum signal's months, as written in the mockup; the screen reads MOM as 12-1", hidden: true }],
+      [{ code: "XSEC", label: "Low volatility", cmd: (v) => build(BY.global.XSEC, { ...v, signal: (v.signal || "MOM") === "LOWVOL" ? "MOM" : "LOWVOL" }) },
+        { code: "MEMB", label: "Index members", cmd: (v) => `${v.univ || "GSPC.INDX"} MEMB` }],
+      { example: "XSEC GSPC.INDX MOM Q5 M 2004" }),
     /* ---- Markets ---- */
     GLB("HOME", "Home", "The four-panel market overview", "Markets", "home overview start dashboard"),
     GLB("MKT", "Market overview", "About 50 markets across asset classes", "Markets", "markets overview cross asset indices yields currencies commodities crypto",
@@ -244,6 +275,67 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
       [{ key: "code", type: "code", label: "Function", help: "one function's code; empty for all", options: () => FUNCS.filter((d) => !d.alias).map((d) => d.code) }], ["DATA"]),
   ];
 
+  /* Settings of GRID and WF: the base strategy's own settings, with ranges in place of the numbers to vary. The keys
+   * are the base screens' keys, so values carry over between ROT and GRID ROT. */
+  const BT_N1 = { SMA: "50-250/25", SMAX: "20-100/20", MOM: "1-12" };
+  const EVT_R1 = { DROP: "3-10", RISE: "3-10", DD: "10-30/5", CROSSUP: "50-250/50", CROSSDOWN: "50-250/50", RSI: "20-40/5", RSIUP: "60-80/5" };
+  function researchFields(bases, isGrid) {
+    const on = (...b) => (v) => b.includes(v.base || bases[0]);
+    const evtN1 = (v) => (EVT_N1[v.cond] || EVT_N1.DROP)[1];
+    return [
+      { key: "base", type: "choice", label: "Strategy", help: "the screen whose settings are varied", def: bases[0], required: true,
+        choices: [["ROT", "ROT · rotation"], ["BT", "BT · rule"], ["SPRD", "SPRD · pair"], ["EVT", "EVT · event"]].filter(([c]) => bases.includes(c)),
+        resets: ["syms", "sym", "a", "b", "rule", "cond", "n1", "n2", "other", "dir", "level", "lb", "top", "win", "entry", "exit", "cost", "per", "metric"] },
+      { key: "syms", type: "symbols", label: "Assets", help: "2 to 12 assets to rotate among", max: 12, min: 2, show: on("ROT"), def: ["SPY", "EFA", "EEM", "TLT", "GLD"] },
+      { key: "sym", type: "symbol", label: "Symbol", help: "the asset", def: "SPY", show: on("BT", "EVT") },
+      { key: "a", type: "symbol", label: "First", help: "the first asset", def: "SPY", show: on("SPRD") },
+      { key: "b", type: "symbol", label: "Second", help: "the second asset", def: "QQQ", show: on("SPRD") },
+      { key: "rule", type: "choice", label: "Rule", help: "SMA: price above its average; SMAX: fast average above slow; MOM: return above zero", def: "SMA", show: on("BT"),
+        choices: [["SMA", "Price above average"], ["SMAX", "Average crossover"], ["MOM", "Momentum"]], resets: ["n1", "n2"] },
+      { key: "cond", type: "choice", label: "When", help: "the condition that starts an episode", def: "DROP", show: on("EVT"), resets: ["n1", "n2", "level"],
+        choices: [["DROP", "it falls"], ["RISE", "it rises"], ["DD", "it is below its peak"], ["CROSSUP", "it crosses above its average"], ["CROSSDOWN", "it crosses below its average"],
+          ["RSI", "its RSI falls below"], ["RSIUP", "its RSI rises above"], ["WHEN", "another symbol is above or below"]] },
+      { key: "n1", type: "range", label: (v) => ((v.base || bases[0]) === "EVT" ? evtN1(v) : ({ SMAX: "Fast, days", MOM: "Lookback, months" }[v.rule] || "Average, days")),
+        help: "from-to or from-to/step", def: (v) => ((v.base || bases[0]) === "EVT" ? EVT_R1[v.cond || "DROP"] : BT_N1[v.rule || "SMA"]), step: 1,
+        show: (v) => on("BT")(v) || (on("EVT")(v) && v.cond !== "WHEN") },
+      { key: "n2", type: "range", label: (v) => ((v.base || bases[0]) === "EVT" ? "Within, days" : "Slow, days"), help: "from-to or from-to/step",
+        def: (v) => ((v.base || bases[0]) === "EVT" ? "5-20/5" : "100-300/50"), step: 1,
+        show: (v) => (on("BT")(v) && v.rule === "SMAX") || (on("EVT")(v) && ["DROP", "RISE"].includes(v.cond || "DROP")) },
+      { key: "other", type: "symbol", label: "Other symbol", help: "the series that sets the condition", def: "VIX.INDX", show: (v) => on("EVT")(v) && v.cond === "WHEN" },
+      { key: "dir", type: "choice", label: "Is", help: "above or below the level", def: "ABOVE", choices: [["ABOVE", "above"], ["BELOW", "below"]], show: (v) => on("EVT")(v) && v.cond === "WHEN" },
+      { key: "level", type: "range", label: "Level", help: "from-to or from-to/step", def: "20-40/5", step: 1, show: (v) => on("EVT")(v) && v.cond === "WHEN" },
+      per("MAX", R_PER, { def: (v) => ((v.base || bases[0]) === "SPRD" ? "10Y" : "MAX") }),
+      { key: "lb", type: "range", kw: "LB", label: "Lookback, months", help: "months of past return used to rank, from-to", def: "1-12", emit: "always", min: 1, max: 12, step: 1, show: on("ROT") },
+      { key: "top", type: "range", kw: "TOP", label: "Assets held", help: "how many top-ranked assets are held, from-to", def: "1-3", emit: "always", min: 1, max: 11, step: 1, show: on("ROT") },
+      { key: "abs", type: "flag", flag: "ABS", label: "Absolute filter", help: "hold cash instead of an asset whose return is below the T-bill's", show: on("ROT") },
+      { key: "win", type: "range", kw: "WIN", label: "Window, days", help: "days in the rolling average, from-to/step", def: "126-504/63", emit: "always", min: 10, step: 21, show: on("SPRD") },
+      { key: "entry", type: "range", kw: "ENTRY", label: "Entry z", help: "z-score that opens a trade, from-to/step", def: "1-3/0.5", emit: "always", min: 0.25, step: 0.25, show: on("SPRD") },
+      { key: "exit", type: "number", kw: "EXIT", label: "Exit z", help: "z-score that closes a trade", def: 0.5, min: 0, step: 0.25, show: on("SPRD") },
+      { key: "cost", type: "number", kw: "COST", label: "Cost", unit: "bps", help: "basis points per unit of weight traded", def: 5, emit: "always", min: 0, step: 1, show: (v) => !on("EVT")(v) },
+      ...(isGrid ? [
+        { key: "h", type: "number", kw: "H", label: "Horizon, days", help: "trading days of forward return after each episode", def: 20, min: 1, step: 5, show: on("EVT") },
+        { key: "metric", type: "choice", kw: "METRIC", label: "Map", help: "the figure each cell shows", def: (v) => (on("EVT")(v) ? "EDGE" : "SHARPE"),
+          choices: (v) => (on("EVT")(v) ? [["EDGE", "Edge"], ["AVG", "Average"], ["UP", "Share up"], ["N", "Episodes"]] : [["SHARPE", "Sharpe"], ["CAGR", "CAGR"], ["MAXDD", "MaxDD"], ["TURNOVER", "Turnover"]]) }] : []),
+    ];
+  }
+
+  /* Next-step commands that open GRID or WF on the current screen's settings, with ranges around them. */
+  function btGrid(code, v) {
+    const rule = v.rule || "SMA";
+    const r = rule === "SMAX" ? "SMAX 20-100/20 100-300/50" : rule === "MOM" ? "MOM 1-12" : "SMA 50-250/25";
+    return `${code} BT ${shortSym(v.sym || "SPY")} ${r}${v.cost !== undefined && v.cost !== 5 ? " COST " + v.cost : ""}`;
+  }
+  function rotGrid(code, v) {
+    const syms = (v.syms || []).map(shortSym);
+    if (syms.length < 2) return null;
+    return `${code} ROT ${syms.join(" ")} LB 1-12 TOP 1-${Math.min(3, syms.length - 1)}${v.abs ? " ABS" : ""}`;
+  }
+  function evtGrid(v) {
+    const c = v.cond || "DROP", s = shortSym(v.sym || "SPY");
+    if (c === "WHEN") { const l = Number(v.level ?? 30); return `GRID EVT ${s} WHEN ${v.other || "VIX.INDX"} ${v.dir || "ABOVE"} ${Math.max(0, l - 10)}-${l + 10}/${l >= 20 ? 5 : 1}`; }
+    return `GRID EVT ${s} ${c} ${EVT_R1[c]}${["DROP", "RISE"].includes(c) ? " 5-20/5" : ""}`;
+  }
+
   /* Lists read from terminal.js when the strip or the hints need them. */
   function techList() { return lazy("TECH_FUNCS", (T) => Object.entries(T).map(([k, x]) => [k, `${k} · ${x[1].toLowerCase()}`]))(); }
   function techLen(ind) { const T = g("TECH_FUNCS"); if (!T) return 14; return (T[ind] || T.RSI)[2]; }
@@ -284,6 +376,13 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
   function choicesOf(f, v) { const c = typeof f.choices === "function" ? f.choices(v || {}) : (f.choices || []); return c.map((x) => (Array.isArray(x) ? x : [x, x])); }
   function valueOf(f, v) { const x = v[f.key]; return x === undefined ? dflt(f, v) : x; }
   const isNum = (t) => /^-?\d+(\.\d+)?$/.test(String(t));
+  const isRange = (t) => /^-?\d+(\.\d+)?-\d+(\.\d+)?(\/\d+(\.\d+)?)?$/.test(String(t));
+  /* A range written from-to or from-to/step, as GRID and WF take it. */
+  function splitRange(t) {
+    const m = /^(-?\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?(?:\/(\d+(?:\.\d+)?))?$/.exec(String(t || ""));
+    return m ? { a: Number(m[1]), b: m[2] === undefined ? Number(m[1]) : Number(m[2]), step: m[3] === undefined ? null : Number(m[3]) } : null;
+  }
+  function joinRange({ a, b, step }) { return `${a}-${b}${step ? "/" + step : ""}`; }
   function shortSym(s) { s = String(s || ""); return s.endsWith(".US") ? s.slice(0, -3) : s; }
 
   /* Which definition a command line names: the same rule as the terminal's own run (a market screen's code first). */
@@ -312,7 +411,8 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
       if (i < 0) continue;
       toks[i].used = true;
       const nx = toks[i + 1];
-      if (nx && !nx.used && (f.type !== "number" || isNum(nx.t))) { v[f.key] = f.type === "number" ? Number(nx.t) : nx.t; nx.used = true; }
+      const fits = f.type === "number" ? isNum(nx && nx.t) : f.type === "range" ? isNum(nx && nx.t) || isRange(nx && nx.t) : true;
+      if (nx && !nx.used && fits) { v[f.key] = f.type === "number" ? Number(nx.t) : nx.t; nx.used = true; }
     }
     for (const f of F.filter((x) => x.type === "flag")) {
       const i = toks.findIndex((x) => !x.used && x.t === f.flag);
@@ -336,6 +436,7 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
       if (!tok) break;
       if (f.type === "symbol" || f.type === "code") { v[f.key] = tok.t; tok.used = true; }
       else if (f.type === "number") { if (isNum(tok.t)) { v[f.key] = Number(tok.t); tok.used = true; } }
+      else if (f.type === "range") { if (isNum(tok.t) || isRange(tok.t)) { v[f.key] = tok.t; tok.used = true; } }
       else if (f.type === "choice") { if (choicesOf(f, v).some(([c]) => c === tok.t)) { v[f.key] = tok.t; tok.used = true; } }
       else if (f.type === "symbols") { v[f.key] = toks.filter((x) => !x.used).map((x) => { x.used = true; return x.t; }); }
       else if (f.type === "legs") {
@@ -364,13 +465,14 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
       const d = dflt(f, v);
       if (f.kw) {
         if (set && String(v[f.key]) !== String(d)) tail.push(f.kw, String(v[f.key]));
+        else if (f.emit === "always" && (set || (d !== undefined && d !== null && d !== ""))) tail.push(f.kw, String(set ? v[f.key] : d));
       } else if (f.type === "flag") {
         if (v[f.key]) tail.push(f.flag);
       } else if (f.loose) {
         const x = set ? v[f.key] : (f.emit === "always" ? d : "");
         if (x && (f.emit === "always" || String(x) !== String(d))) out.push(String(x));
       } else if (f.type === "symbols") {
-        (set ? v[f.key] : []).forEach((s) => out.push(f.keep ? s : shortSym(s)));
+        (set ? v[f.key] : (Array.isArray(d) ? d : [])).forEach((s) => out.push(f.keep ? s : shortSym(s)));
       } else if (f.type === "legs") {
         (set ? v[f.key] : []).forEach(([s, w]) => { out.push(shortSym(s)); if (w !== null && w !== undefined && w !== "") out.push(String(w)); });
       } else if (f.type === "symbol" || f.type === "code" || f.type === "text") {
@@ -444,7 +546,7 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
       if (!to) return null;
       const cmd = spec.cmd ? spec.cmd(v) : build(to, carry(to, v, syms));
       return { label: spec.label || to.short, code: spec.code, cmd };
-    }).filter(Boolean);
+    }).filter((x) => x && x.cmd);
   }
 
   /* The command that runs a function on one symbol, and whether it can run as it stands. */
@@ -466,6 +568,7 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
       let w;
       if (f.kw) w = `${f.kw} ${(f.unit || "n")}`;
       else if (f.type === "flag") w = f.flag;
+      else if (f.type === "range") w = `${labelOf(f, {}).toLowerCase().replace(/,.*$/, "")} from-to`;
       else if (f.type === "symbols") w = f.search === false ? "codes…" : "symbols…";
       else if (f.type === "legs") w = "symbol weight …";
       else if (f.type === "choice") { const c = choicesOf(f, {}).map(([x]) => x).filter(Boolean); w = c.length && c.length <= 6 ? c.join("|") : labelOf(f, {}).toLowerCase(); }
@@ -499,6 +602,6 @@ Plug-ins add a definition with QF.define({ code, kind, name, ... }); see docs/pl
   }
 
   root.QF = { GROUPS, FUNCS, BY, define, fillMissing, fieldsOf, shown, dflt, labelOf, choicesOf, valueOf, isNum, shortSym,
-    defFor, parse, build, complete, symbolsIn, nextSteps, forSymbol, takesSymbol, syntax, search, CHART_PER, R_PER };
+    defFor, parse, build, complete, isRange, splitRange, joinRange, symbolsIn, nextSteps, forSymbol, takesSymbol, syntax, search, CHART_PER, R_PER };
   if (typeof module !== "undefined" && module.exports) module.exports = root.QF;
 })(typeof window !== "undefined" ? window : globalThis);

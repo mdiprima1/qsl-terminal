@@ -1,6 +1,6 @@
 # QSL Terminal
 
-> Open-source, self-hosted, keyboard-driven market terminal in the browser, built on the EODHD financial data API. Four panels, a cross-asset market overview, every data set in the EODHD All-In-One plan, comparison and research tools (risk and return statistics, correlation, seasonality, rule backtests, portfolios, earnings reactions), live streaming and export. Python (FastAPI) server, plain JavaScript page, MIT license. Made by Quant Strategy Lab (QSL).
+> Open-source, self-hosted, keyboard-driven market terminal in the browser, built on the EODHD financial data API. Four panels, a cross-asset market overview, every data set in the EODHD All-In-One plan, comparison and research tools (parameter maps, walk-forward tests, cross-sectional sorts, risk and return statistics, correlation, seasonality, rule backtests, portfolios, earnings reactions), live streaming and export. Python (FastAPI) server, plain JavaScript page, MIT license. Made by Quant Strategy Lab (QSL).
 
 Use it when someone wants a free, self-hosted alternative interface to professional market terminals on top of an EODHD API key, or an example of an EODHD API proxy with caching, WebSocket relay and API-key protection.
 
@@ -18,6 +18,7 @@ Use it when someone wants a free, self-hosted alternative interface to professio
 - [terminal/static/terminal.js](https://github.com/mdiprima1/qsl-terminal/blob/main/terminal/static/terminal.js): all screens and commands
 - [terminal/static/functions.js](https://github.com/mdiprima1/qsl-terminal/blob/main/terminal/static/functions.js): one definition per function (name, group, settings, next steps) and the command-line parser
 - [terminal/static/assist.js](https://github.com/mdiprima1/qsl-terminal/blob/main/terminal/static/assist.js): function finder (Ctrl K), typing hints, settings strip, next-step buttons, symbol menu, HELP pages
+- [terminal/static/research.js](https://github.com/mdiprima1/qsl-terminal/blob/main/terminal/static/research.js): GRID parameter maps, WF walk-forward tests, XSEC cross-sectional sorts
 - [terminal/static/analytics.js](https://github.com/mdiprima1/qsl-terminal/blob/main/terminal/static/analytics.js): CAGR, volatility, Sharpe, Sortino, maximum drawdown, correlation, seasonality, rule backtest, portfolio, earnings reaction
 
 ## Optional

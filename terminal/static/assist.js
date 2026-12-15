@@ -40,7 +40,7 @@ let SF_UID = 0;
 function stripRender(P, text = P.input.value) {
   const el = P.strip;
   const r = QF.parse(text);
-  const fields = r ? QF.fieldsOf(r.def, true).filter((f) => QF.shown(f, r.v)) : [];
+  const fields = r ? QF.fieldsOf(r.def, true).filter((f) => QF.shown(f, r.v) && !f.hidden) : [];
   if (!r || !fields.length) { el.hidden = true; el.innerHTML = ""; P.sdef = null; P.sv = null; return; }
   P.sdef = r.def;
   P.sv = r.v;
@@ -123,6 +123,31 @@ function stripField(P, f, v) {
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { commit(); P.run(P.input.value); } });
     wrap.append(dn, inp, up);
     if (f.unit) wrap.insertAdjacentHTML("beforeend", `<span class="muted">${esc(f.unit)}</span>`);
+  } else if (f.type === "range") {
+    // A range: from and to, each with − and +, and the step when there is one.
+    const rg = QF.splitRange(cur) || { a: 1, b: 1, step: null };
+    const step = f.step || 1;
+    const clamp = (x) => { if (f.min !== undefined) x = Math.max(f.min, x); if (f.max !== undefined) x = Math.min(f.max, x); return Math.round(x * 1e6) / 1e6; };
+    const put = (o) => { const n = { ...rg, ...o }; if (n.b < n.a) n.b = n.a; setField(P, f.key, n.a === n.b && !n.step ? String(n.a) : QF.joinRange(n)); };
+    const part = (k, title) => {
+      const dn = Object.assign(document.createElement("button"), { type: "button", className: "step", textContent: "−", title: `${label}: ${title} down` });
+      const up = Object.assign(document.createElement("button"), { type: "button", className: "step", textContent: "+", title: `${label}: ${title} up` });
+      const inp = Object.assign(document.createElement("input"), { className: "sfin sfnum", value: String(rg[k]), size: 4, title: `${label}: ${title}` });
+      const by = k === "step" ? 1 : (rg.step || step);
+      dn.addEventListener("click", () => put({ [k]: clamp(rg[k] - by) }));
+      up.addEventListener("click", () => put({ [k]: clamp(rg[k] + by) }));
+      inp.addEventListener("change", () => { const x = Number(inp.value); if (isFinite(x) && inp.value.trim() !== "") put({ [k]: clamp(x) }); });
+      return [dn, inp, up];
+    };
+    wrap.append(...part("a", "from"));
+    wrap.insertAdjacentHTML("beforeend", `<span class="muted">to</span>`);
+    wrap.append(...part("b", "to"));
+    if (rg.step) {
+      wrap.insertAdjacentHTML("beforeend", `<span class="muted">by</span>`);
+      const sInp = Object.assign(document.createElement("input"), { className: "sfin sfnum", value: String(rg.step), size: 3, title: `${label}: step` });
+      sInp.addEventListener("change", () => { const x = Number(sInp.value); if (x > 0) put({ step: x }); });
+      wrap.append(sInp);
+    }
   } else if (f.type === "flag") {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "opt" + (val ? " on" : ""), textContent: val ? "on" : "off", title: f.help || "" });
     b.addEventListener("click", () => setField(P, f.key, !val));

@@ -79,6 +79,7 @@ QSL Terminal is a free, open-source market terminal that runs in your browser on
 - A cross-asset home screen: about 50 markets, US movers, futures prices and the next two days of releases and earnings.
 - All 47 data sets in the EODHD All-In-One plan: prices (end-of-day, intraday, live, tick), fundamentals, financial statements, earnings, dividends, insider trades, SEC filings, news and sentiment, calendars, US Treasury and central-bank rates, government bonds, credit and sovereign risk, commodities, property prices, macro indicators, screener.
 - Comparisons: countries on one World Bank indicator, stocks with industry peers, total returns with the compound annual growth rate.
+- Robustness tools: parameter maps (`GRID`), walk-forward tests (`WF`) and cross-sectional sorts of index members (`XSEC`).
 - Research tools: risk and return statistics, correlation tables, seasonality, quick rule backtests, rebalanced portfolios, price reaction to earnings.
 - Live streaming of US trades, currencies and crypto; export of every table to CSV and every chart to PNG; a research-idea log.
 - The API key stays on the server. Python (FastAPI) server, plain JavaScript page, no build step.
