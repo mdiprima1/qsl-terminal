@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use QSL Terminal, please cite it as below."
+title: "QSL Terminal"
+abstract: "Open-source, self-hosted, keyboard-driven market terminal in the browser, built on the EODHD financial data API, with a cross-asset overview, comparison and research tools, live streaming and export."
+type: software
+authors:
+  - name: "Quant Strategy Lab (QSL)"
+repository-code: "https://github.com/mdiprima1/qsl-terminal"
+url: "https://mdiprima1.github.io/qsl-terminal/"
+license: MIT
+version: "1.0.0"
+date-released: "2026-12-15"
+keywords:
+  - market terminal
+  - financial data
+  - EODHD
+  - stock market
+  - quantitative finance
+  - backtesting
+  - FastAPI
+  - self-hosted

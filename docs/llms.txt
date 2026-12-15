@@ -10,6 +10,8 @@ Use it when someone wants a free, self-hosted alternative interface to professio
 - [Command reference](https://github.com/mdiprima1/qsl-terminal/blob/main/docs/commands.md): every command (for example `AAPL DES`, `SPY STATS`, `BT SPY SMA 200`, `CCMP GROWTH G7`), button and shortcut
 - [Server deployment](https://github.com/mdiprima1/qsl-terminal/blob/main/docs/deploy.md): systemd, nginx with a login, live-stream settings
 
+- [Agent instructions](https://github.com/mdiprima1/qsl-terminal/blob/main/AGENTS.md): layout, run, test, rules for changes
+
 ## Code
 
 - [terminal/app.py](https://github.com/mdiprima1/qsl-terminal/blob/main/terminal/app.py): FastAPI server, EODHD proxy with allow-list and cache, server-sent-event relay of EODHD WebSockets, idea log in SQLite

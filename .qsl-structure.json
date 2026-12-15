@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "policy_version": "2.0",
+  "fixed_from": "b6acef70b24468335baaac5491f4f1e8c3e14386",
+  "top_level": {
+    ".env.example": {
+      "purpose": "",
+      "owner": ""
+    },
+    ".github": {
+      "purpose": "",
+      "owner": ""
+    },
+    ".gitignore": {
+      "purpose": "",
+      "owner": ""
+    },
+    "LICENSE": {
+      "purpose": "",
+      "owner": ""
+    },
+    "NOTICE": {
+      "purpose": "",
+      "owner": ""
+    },
+    "README.md": {
+      "purpose": "",
+      "owner": ""
+    },
+    "deploy": {
+      "purpose": "",
+      "owner": ""
+    },
+    "docs": {
+      "purpose": "",
+      "owner": ""
+    },
+    "requirements.txt": {
+      "purpose": "",
+      "owner": ""
+    },
+    "terminal": {
+      "purpose": "",
+      "owner": ""
+    },
+    "tests": {
+      "purpose": "",
+      "owner": ""
+    },
+    ".qsl-structure.json": {
+      "purpose": "This structure: top level, exceptions and baseline (QSL GitHub Policy rules 9 and 10)",
+      "owner": ""
+    },
+    "AGENTS.md": {
+      "purpose": "Instructions for AI coding agents: layout, run, test, rules for changes (PL-606)",
+      "owner": "@platform"
+    },
+    "CLAUDE.md": {
+      "purpose": "One line that points Claude Code to AGENTS.md (PL-606)",
+      "owner": "@platform"
+    },
+    "CITATION.cff": {
+      "purpose": "Citation details GitHub shows as 'Cite this repository' (PL-606)",
+      "owner": "@platform"
+    }
+  },
+  "exceptions": [
+    {
+      "pattern": "CITATION.cff",
+      "reason": "GitHub recognises the citation file only under this exact name (PL-606)"
+    }
+  ],
+  "frozen_folders": {},
+  "series_widths": {
+    "module": 2,
+    "chapter": 2
+  },
+  "baseline": [
+    "NOTICE"
+  ]
+}
