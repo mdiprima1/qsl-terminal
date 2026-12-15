@@ -41,7 +41,7 @@ sudo cp deploy/nginx-terminal.conf /etc/nginx/snippets/qsl-terminal.conf
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-nginx passes the login name to the terminal in the `X-Remote-User` header, and the idea log records it with each idea.
+nginx passes the login name to the terminal in the `X-Remote-User` header. The terminal records it with each idea and keeps workspaces and the watchlist per name. The terminal trusts that header only when its built-in login is off, so do not expose the terminal's own port to the internet without a login.
 
 Serve the site over HTTPS, for example with Let's Encrypt, so the login is not sent in clear text.
 
@@ -57,7 +57,11 @@ cd /opt/qsl-terminal && git pull && .venv/bin/pip install -r requirements.txt &&
 |---|---|---|
 | `EODHD_API_KEY` | none | The key. Takes precedence over the key file |
 | `TERMINAL_KEY_FILE` | `.env` | A file with a line `EODHD_API_KEY=...` |
-| `TERMINAL_DATA_DIR` | `data` | Folder for the idea database (`ideas.db`, SQLite) |
+| `TERMINAL_DATA_DIR` | `data` | Folder for the terminal's database (`terminal.db`, SQLite): ideas, workspaces, watchlists, call counts |
+| `TERMINAL_USERS` | none | Built-in login, `name:password` pairs separated by commas. Leave unset behind nginx's own login |
+| `TERMINAL_PASSWORD` | none | Built-in login with one shared password; the user name is `terminal` |
+| `TERMINAL_DAILY_CALL_LIMIT` | none | Cap on estimated EODHD calls per UTC day |
+| `TERMINAL_PLUGINS` | none | Python modules that add routes and commands; see [plugins.md](plugins.md) |
 
 ## API calls
 

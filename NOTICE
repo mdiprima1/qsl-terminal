@@ -1,5 +1,5 @@
 QSL Terminal
-Copyright (c) 2026 Quant Strategy Lab (QSL). Released under the MIT licence (see LICENSE).
+Copyright (c) 2026 Quant Strategy Lab (QSL). Released under the MIT license (see LICENSE).
 
 This repository includes third-party software:
 
@@ -7,7 +7,7 @@ TradingView Lightweight Charts v4.2.3
   terminal/static/vendor/lightweight-charts.js
   Copyright (c) 2025 TradingView, Inc.
   Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
-  The library's charts show the TradingView attribution logo, as its licence notice requests.
+  The library's charts show the TradingView attribution logo, as its license notice requests.
 
 The futures panel (FUT) loads TradingView's free embeddable widgets from tradingview.com at run time.
 Those widgets are not part of this repository and are subject to TradingView's terms.

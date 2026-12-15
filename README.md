@@ -2,7 +2,7 @@
 
 QSL Terminal is a free, open-source, self-hosted market terminal that runs in your browser on your own EODHD API key. You type a symbol and a function, press Enter, and a panel shows quotes, charts, fundamentals, news, calendars, rates, macro data or a research screen. Four panels sit side by side, in the manner of professional market terminals such as Bloomberg's, and the home screen gives a cross-asset market overview. The server is Python (FastAPI); the page is plain JavaScript with no build step.
 
-Quant Strategy Lab (QSL) built it on 14 and 15 December 2026 and publishes it under the MIT licence, so you can copy, run and change it.
+Quant Strategy Lab (QSL) built it on 14 and 15 December 2026 and publishes it under the MIT license, so you can copy, run and change it.
 
 ![The four-panel home screen: cross-asset overview, US movers, futures prices and the next two days of releases and earnings](docs/screenshot.png)
 
@@ -26,7 +26,7 @@ Your EODHD key stays on the server. The browser sends every data request to the 
 
 - An [EODHD](https://eodhd.com) API key. The All-In-One plan unlocks every screen. A smaller plan runs the screens its data covers, and a screen whose data your plan does not include says so.
 - Python 3.10 or newer.
-- A current browser. It was tested in Chromium, the engine behind Chrome; QSL also uses it in Safari.
+- A current browser. Automated tests run the page in Chromium (Chrome's engine) and WebKit (Safari's engine).
 
 ## Run it on your computer
 
@@ -48,6 +48,8 @@ Open http://localhost:8210 and type `HELP`.
 - Click any line in a table to open the detail behind it. The ◀ button on a panel steps back, and clicking QSL TERMINAL at the top left returns all four panels to the overview.
 - Ctrl+1 to Ctrl+4 select a panel, Ctrl+M enlarges the selected panel, and Ctrl+F switches to full screen.
 - Every line of `HELP` runs its command when clicked.
+- `WS SAVE Morning` saves the four panels as a workspace for your login; `WS Morning` reopens it. The watchlist at the top also follows your login.
+- On a phone or small tablet the terminal shows one panel at a time; P1 to P4 at the top switch between them.
 
 The full list of commands, with examples, is in [docs/commands.md](docs/commands.md).
 
@@ -67,7 +69,19 @@ The tests in [tests/test_analytics.py](tests/test_analytics.py) compare each of 
 
 ## Put it on a server
 
-The terminal itself has no login. Anyone who can open its address can use your EODHD calls. On a server, put it behind a login, for example nginx with basic authentication. [docs/deploy.md](docs/deploy.md) gives a tested nginx configuration, including the settings the live stream needs, and a systemd service file.
+Anyone who can open the terminal's address uses your EODHD calls, so a shared terminal needs a login. There are two ways:
+
+- **Built-in login:** set `TERMINAL_USERS="ann:password1,bob:password2"` or a single `TERMINAL_PASSWORD`. Serve it over HTTPS so passwords do not travel in clear text.
+- **A web server in front:** nginx with basic authentication. [docs/deploy.md](docs/deploy.md) gives a tested nginx configuration, including the settings the live stream needs, and a systemd service file.
+
+`TERMINAL_DAILY_CALL_LIMIT=20000` caps the EODHD calls the terminal makes in a UTC day, counted with EODHD's published weights.
+
+With Docker:
+
+```bash
+docker build -f deploy/Dockerfile -t qsl-terminal .
+docker run -p 8210:8210 -e EODHD_API_KEY=your_key -e TERMINAL_PASSWORD=choose_one -v qsl-terminal-data:/data qsl-terminal
+```
 
 ## Tests
 
@@ -76,7 +90,7 @@ The terminal itself has no login. Anyone who can open its address can use your E
 .venv/bin/python -m pytest -q
 ```
 
-The analytics tests need Node.js and are skipped without it. GitHub Actions runs the whole suite on every push.
+The analytics tests need Node.js and are skipped without it. GitHub Actions runs the whole suite on every push, plus browser tests of the page in Chromium and in WebKit (Safari's engine), and builds the Docker image.
 
 ## Limits
 
@@ -84,6 +98,10 @@ The analytics tests need Node.js and are skipped without it. GitHub Actions runs
 - EODHD sells US options data and S&P / Dow Jones index data separately; the terminal does not include them.
 - EODHD carries no futures. The futures panel shows TradingView's widget, and TradingView's free widgets do not show US exchange futures, so US markets appear as broker CFD prices. A CFD, or contract for difference, is a broker contract that tracks the market price. These prices are for display only; no other screen can calculate with them.
 - World Bank government-debt data is sparse: on 15 December 2026 EODHD returned no values for Japan, France, China or Greece.
+
+## Extending it
+
+Plug-ins add your own server routes and commands without changing the terminal's files; see [docs/plugins.md](docs/plugins.md). Changes by version are in [docs/changelog.md](docs/changelog.md).
 
 ## Project layout
 
@@ -93,14 +111,15 @@ terminal/static/index.html   the page
 terminal/static/terminal.js  every screen and command
 terminal/static/analytics.js the research calculations
 terminal/static/vendor/      TradingView Lightweight Charts 4.2.3
-tests/                       server tests and the analytics checks
-docs/                        command reference and deployment guide
+tests/                       server tests, analytics checks and browser tests
+docs/                        command reference, deployment, plug-ins, changelog
+deploy/                      Dockerfile, systemd unit, nginx configuration
 ```
 
-## Licence and data
+## License and data
 
-The code is released under the [MIT licence](LICENSE). The bundled TradingView Lightweight Charts library is under the Apache 2.0 licence; see [NOTICE](NOTICE).
+The code is released under the [MIT license](LICENSE). The bundled TradingView Lightweight Charts library is under the Apache 2.0 license; see [NOTICE](NOTICE).
 
-The licence covers this code only. Market data belongs to its providers and is used under your own agreements with them: EODHD for everything except the futures panel, and TradingView's widget terms for the futures panel.
+The license covers this code only. Market data belongs to its providers and is used under your own agreements with them: EODHD for everything except the futures panel, and TradingView's widget terms for the futures panel.
 
 QSL Terminal is an information tool. It gives no investment advice.

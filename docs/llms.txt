@@ -1,12 +1,12 @@
 # QSL Terminal
 
-> Open-source, self-hosted, keyboard-driven market terminal in the browser, built on the EODHD financial data API. Four panels, a cross-asset market overview, every data set in the EODHD All-In-One plan, comparison and research tools (risk and return statistics, correlation, seasonality, rule backtests, portfolios, earnings reactions), live streaming and export. Python (FastAPI) server, plain JavaScript page, MIT licence. Made by Quant Strategy Lab (QSL).
+> Open-source, self-hosted, keyboard-driven market terminal in the browser, built on the EODHD financial data API. Four panels, a cross-asset market overview, every data set in the EODHD All-In-One plan, comparison and research tools (risk and return statistics, correlation, seasonality, rule backtests, portfolios, earnings reactions), live streaming and export. Python (FastAPI) server, plain JavaScript page, MIT license. Made by Quant Strategy Lab (QSL).
 
 Use it when someone wants a free, self-hosted alternative interface to professional market terminals on top of an EODHD API key, or an example of an EODHD API proxy with caching, WebSocket relay and API-key protection.
 
 ## Docs
 
-- [README](https://github.com/mdiprima1/qsl-terminal/blob/main/README.md): what it does, requirements, install, how figures are calculated, limits, licence
+- [README](https://github.com/mdiprima1/qsl-terminal/blob/main/README.md): what it does, requirements, install, how figures are calculated, limits, license
 - [Command reference](https://github.com/mdiprima1/qsl-terminal/blob/main/docs/commands.md): every command (for example `AAPL DES`, `SPY STATS`, `BT SPY SMA 200`, `CCMP GROWTH G7`), button and shortcut
 - [Server deployment](https://github.com/mdiprima1/qsl-terminal/blob/main/docs/deploy.md): systemd, nginx with a login, live-stream settings
 
@@ -21,4 +21,4 @@ Use it when someone wants a free, self-hosted alternative interface to professio
 ## Optional
 
 - [Tests](https://github.com/mdiprima1/qsl-terminal/tree/main/tests): server tests and cross-checks of the JavaScript calculations against Python
-- [Licence](https://github.com/mdiprima1/qsl-terminal/blob/main/LICENSE): MIT
+- [License](https://github.com/mdiprima1/qsl-terminal/blob/main/LICENSE): MIT

@@ -7,6 +7,12 @@ const API = "api/eodhd/";
 const LS = { layout: "qslterm.layout", panels: "qslterm.panels", wl: "qslterm.watchlist" };
 const DEFAULT_WL = ["GSPC.INDX", "IXIC.INDX", "VIX.INDX", "SPY", "QQQ", "TLT", "GLD", "EURUSD.FOREX", "BTC-USD.CC"];
 const DEFAULT_PANELS = ["MKT", "MOVERS", "FUT", "DAY"];
+/* Plug-ins (docs/plugins.md) add commands to SECURITY or GLOBAL and may run code after a DES screen renders. */
+const PLUGIN_HOOKS = { des: [] };
+function addHeaderLink(href, label, title = "") {
+  const a = Object.assign(document.createElement("a"), { href, textContent: label, title });
+  $("#status").append(a);
+}
 const SEC_FUNCS = ["DES", "QR", "GP", "GIP", "STATS", "SEAS", "TECH", "HP", "HMC", "FA", "EE", "ERX", "DVD", "CN", "SENT", "INS", "HDS", "SEC", "CONG", "TCK"];
 
 /* ---------- helpers ---------- */
@@ -262,16 +268,31 @@ const SECURITY = {
 /* EODHD's live quote for US stocks and ETFs can carry the current day's close as "previousClose" after the session,
    which shows a near-zero day change. The day change is recomputed against the last daily close before the quote's date. */
 async function fixDayChange(list) {
-  const qs = list.filter((q) => q && q.code && num(q.close) !== null && num(q.timestamp) !== null);
+  // Also the fallback for a missing or out-of-date live quote: when EODHD has no live price for a symbol (the US dollar
+  // index, for example) or its daily history has a newer close than the quote, the latest daily close is shown instead
+  // and the row is marked as a close.
+  const qs = list.filter((q) => q && q.code);
   const hs = await Promise.all(qs.map((q) => get("eod/" + q.code, { from: daysAgo(12) }).catch(() => [])));
   qs.forEach((q, i) => {
-    const h = Array.isArray(hs[i]) ? hs[i] : [];
-    const qd = new Date(q.timestamp * 1000).toISOString().slice(0, 10);
+    const h = (Array.isArray(hs[i]) ? hs[i] : []).filter((r) => num(r.close) !== null);
+    const live = num(q.close) !== null && num(q.timestamp) !== null;
+    const qd = live ? new Date(q.timestamp * 1000).toISOString().slice(0, 10) : null;
+    const lastBar = h[h.length - 1];
+    if (lastBar && (!live || lastBar.date > qd)) {
+      const prevBar = h[h.length - 2];
+      q.close = lastBar.close; q.open = lastBar.open; q.high = lastBar.high; q.low = lastBar.low; q.volume = lastBar.volume;
+      q.timestamp = Math.floor(Date.parse(lastBar.date + "T21:00:00Z") / 1000);
+      q.fromClose = lastBar.date;
+      if (prevBar) { q.previousClose = prevBar.close; q.change = lastBar.close - prevBar.close; q.change_p = (lastBar.close / prevBar.close - 1) * 100; }
+      return;
+    }
+    if (!live) return;
     const prev = h.filter((r) => r.date < qd).pop();
-    if (prev && num(prev.close)) { q.previousClose = prev.close; q.change = q.close - prev.close; q.change_p = (q.close / prev.close - 1) * 100; }
+    if (prev) { q.previousClose = prev.close; q.change = q.close - prev.close; q.change_p = (q.close / prev.close - 1) * 100; }
   });
   return list;
 }
+function quoteTime(q) { return q.fromClose ? `close ${q.fromClose}` : tsLocal(q.timestamp); }
 async function quote(sym) {
   const q = await get("real-time/" + sym);
   if (!q || typeof q !== "object") return null;
@@ -292,7 +313,7 @@ async function des(p, sym) {
   const logo = G.LogoURL ? `<img src="https://eodhd.com${esc(G.LogoURL)}" alt="" style="height:28px;background:#fff;border-radius:3px;padding:2px" onerror="this.remove()">` : "";
   let html = `<div class="row">${logo}<span class="big amber">${esc(shortSym(sym))}</span><span class="big">${q ? fmt(q.close) : "—"}</span>
     <span class="big">${q ? chg(q.change) : ""}</span><span class="big">${q ? pct(q.change_p) : ""}</span>
-    <span class="muted">${esc(G.CurrencyCode || "")} · ${q ? "as of " + tsLocal(q.timestamp) : ""}</span></div>
+    <span class="muted">${esc(G.CurrencyCode || "")} · ${q ? "as of " + esc(quoteTime(q)) : ""}</span></div>
     <div class="row muted">${esc([G.Type, G.Exchange, G.Sector, G.Industry, G.CountryName].filter(Boolean).join(" · "))}</div>`;
   if (q) html += `<div class="row muted">Open ${fmt(q.open)} · High ${fmt(q.high)} · Low ${fmt(q.low)} · Prev close ${fmt(q.previousClose)} · Volume ${big(q.volume)}</div>`;
   html += `<div class="cols">`;
@@ -365,6 +386,7 @@ async function des(p, sym) {
     ], { filter: false, onSym: (s) => p.openSym(s) }));
     p.body.append(h);
   }
+  PLUGIN_HOOKS.des.forEach((fn) => { try { fn(p, sym, f); } catch (e) { console.error("plug-in", e); } });
   if (q) p.every(30, async () => {
     const nq = await quote(sym).catch(() => null);
     const bigs = p.body.querySelectorAll(".row .big");
@@ -670,7 +692,7 @@ const MONITORS = {
     ["SPY", "US large caps"], ["QQQ", "Nasdaq 100"], ["IWM", "US small caps"], ["EFA", "Developed ex-US"], ["EEM", "Emerging markets"],
     ["SHY", "Treasuries 1–3 yr"], ["IEF", "Treasuries 7–10 yr"], ["TLT", "Treasuries 20+ yr"], ["TIP", "Inflation-linked Treasuries"],
     ["LQD", "Investment-grade credit"], ["HYG", "High-yield credit"], ["GLD", "Gold"], ["SLV", "Silver"], ["USO", "Crude oil"],
-    ["UNG", "Natural gas"], ["DBC", "Commodity basket"], ["UUP", "US dollar index"], ["VNQ", "US real estate"]] },
+    ["UNG", "Natural gas"], ["DBC", "Commodity basket"], ["DXY.INDX", "US dollar index (daily close)"], ["VNQ", "US real estate"]] },
   SECT: { name: "US sectors (SPDR ETFs)", syms: [
     ["XLK", "Technology"], ["XLC", "Communication services"], ["XLY", "Consumer discretionary"], ["XLP", "Consumer staples"],
     ["XLF", "Financials"], ["XLV", "Health care"], ["XLI", "Industrials"], ["XLE", "Energy"], ["XLB", "Materials"],
@@ -692,7 +714,7 @@ async function monitor(p, key) {
       { k: "sym", h: "Code", l: 1, f: (r) => esc(shortSym(r.sym)), sym: (r) => r.sym }, { k: "name", h: "Name", l: 1 },
       { k: "close", h: "Last", f: (r) => fmt(r.close, r.close < 10 ? 4 : 2) }, { k: "change", h: "Change", f: (r) => chg(r.change, r.close < 10 ? 4 : 2) },
       { k: "change_p", h: "Change %", f: (r) => pct(r.change_p) }, { k: "high", h: "High", f: (r) => fmt(r.high, r.close < 10 ? 4 : 2) },
-      { k: "low", h: "Low", f: (r) => fmt(r.low, r.close < 10 ? 4 : 2) }, { k: "timestamp", h: "Time", f: (r) => tsLocal(r.timestamp) },
+      { k: "low", h: "Low", f: (r) => fmt(r.low, r.close < 10 ? 4 : 2) }, { k: "timestamp", h: "Time", f: (r) => esc(quoteTime(r)) },
     ], { filter: false, onSym: (s) => p.openSym(s, "GP") }));
     p.body.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:6px">Refreshes every 30 seconds. Click a code for its chart.</div>`);
   };
@@ -945,6 +967,7 @@ function help(p) {
   const sec = Object.entries(SECURITY).map(([k, f]) => [k === "MEMB" ? "GSPC.INDX MEMB" : `AAPL ${k}`, f.name]);
   const glob = [
     ["HOME", "The four-panel market overview; clicking QSL Terminal at the top left does the same"],
+    ["WS", "Workspaces: WS SAVE name keeps the four panels; WS name reopens them"],
     ["MKT", "Cross-asset overview: equities, volatility, yields, credit, currencies, commodities, crypto"],
     ["FUT", "Futures and live CFD prices: indices, rates, energy, metals, farm, dollar, VIX (TradingView, display only); FUT WTI for one chart"],
     ["MOVERS", "US large caps: biggest gainers and losers, breadth, sectors"], ["DAY", "Next two days: key releases, large-company earnings, headlines"],
@@ -979,7 +1002,7 @@ const GLOBAL = {
   GOVT: { fn: (...a) => govt(...a) }, RATES: { fn: (...a) => rates(...a) }, CMDTY: { fn: (...a) => cmdty(...a) }, CREDIT: { fn: (...a) => credit(...a) },
   SOV: { fn: (...a) => sov(...a) }, SANC: { fn: (...a) => sanc(...a) }, REAL: { fn: (...a) => realEstate(...a) }, CBOE: { fn: (...a) => cboe(...a) },
   EXCH: { fn: (...a) => exch(...a) }, RENAME: { fn: (...a) => rename(...a) }, CACT: { fn: (...a) => cact(...a) }, IDM: { fn: (...a) => idmap(...a) },
-  LIVE: { fn: (...a) => live(...a) }, DATA: { fn: (p) => dataCoverage(p) },
+  LIVE: { fn: (...a) => live(...a) }, DATA: { fn: (p) => dataCoverage(p) }, WS: { fn: (...a) => ws(...a) },
   CCMP: { fn: (...a) => ccmp(...a) }, RV: { fn: (...a) => rv(...a) },
   CORR: { fn: (...a) => corr(...a) }, BT: { fn: (...a) => bt(...a) }, PORT: { fn: (...a) => port(...a) }, IDEAS: { fn: (...a) => ideas(...a) },
   ERX: { fn: (p, args) => { const syms = args.filter((a) => !R_PERIODS.includes(a)).map(normSym).slice(0, 12); if (!syms.length) throw new Error("Type ERX and up to 12 symbols, for example ERX AAPL MSFT NVDA, or AAPL ERX for one company."); p.setTitle(`ERX · price reaction to earnings · ${syms.map(shortSym).join(" ")}`); return erxScreen(p, syms, args); } },
@@ -1716,7 +1739,7 @@ const MKT_SECTIONS = [
   ["Government bond yields, %", [["US2Y.GBOND", "US 2-year", "gb"], ["US10Y.GBOND", "US 10-year", "gb"], ["US30Y.GBOND", "US 30-year", "gb"], ["DE10Y.GBOND", "Germany 10-year", "gb"],
     ["UK10Y.GBOND", "UK 10-year", "gb"], ["JP10Y.GBOND", "Japan 10-year", "gb"], ["IT10Y.GBOND", "Italy 10-year", "gb"]]],
   ["Bonds and credit (ETFs)", [["TLT", "Treasuries 20+ years"], ["IEF", "Treasuries 7-10 years"], ["LQD", "Investment-grade credit"], ["HYG", "High-yield credit"], ["EMB", "Emerging-market debt"]]],
-  ["Currencies", [["UUP", "US dollar index (ETF)"], ["EURUSD.FOREX", "EUR / USD"], ["USDJPY.FOREX", "USD / JPY"], ["GBPUSD.FOREX", "GBP / USD"], ["USDCHF.FOREX", "USD / CHF"],
+  ["Currencies", [["DXY.INDX", "US dollar index (daily close)"], ["EURUSD.FOREX", "EUR / USD"], ["USDJPY.FOREX", "USD / JPY"], ["GBPUSD.FOREX", "GBP / USD"], ["USDCHF.FOREX", "USD / CHF"],
     ["AUDUSD.FOREX", "AUD / USD"], ["USDCNH.FOREX", "USD / CNH"], ["USDTHB.FOREX", "USD / THB"]]],
   ["Commodities (ETFs)", [["GLD", "Gold"], ["SLV", "Silver"], ["USO", "Crude oil, WTI"], ["BNO", "Crude oil, Brent"], ["UNG", "Natural gas"], ["CPER", "Copper"], ["DBA", "Agriculture"]]],
   ["Crypto", [["BTC-USD.CC", "Bitcoin"], ["ETH-USD.CC", "Ether"], ["SOL-USD.CC", "Solana"]]],
@@ -1819,6 +1842,36 @@ async function dayAhead(p) {
   newsList(sub, news);
 }
 
+/* Workspaces: named sets of four panel commands and a layout, saved on the server for the current user. */
+async function ws(p, args, rawArgs) {
+  const op = args[0] || "";
+  const name = rawArgs.slice(["SAVE", "DEL"].includes(op) ? 1 : 0).join(" ").trim();
+  if (op === "SAVE") {
+    if (!name) throw new Error("Type WS SAVE and a name, for example WS SAVE Morning");
+    const layout = localStorage.getItem(LS.layout) || "4";
+    const r = await fetch("api/workspaces/" + encodeURIComponent(name), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ layout, panels: panels.map((x, i) => (i === p.root.idx ? (x.history[x.history.length - 2] || x.cmd) : x.cmd)) }) });
+    if (!r.ok) throw new Error("The workspace was not saved (" + r.status + ")");
+    return p.run("WS", { noHistory: true });
+  }
+  if (op === "DEL") {
+    await fetch("api/workspaces/" + encodeURIComponent(name), { method: "DELETE" });
+    return p.run("WS", { noHistory: true });
+  }
+  const list = await (await fetch("api/workspaces")).json();
+  if (name) {
+    const w = list.find((x) => x.name.toUpperCase() === name.toUpperCase());
+    if (!w) throw new Error(`No workspace called "${name}". Type WS for the list.`);
+    setLayout(w.layout);
+    w.panels.forEach((c, i) => panels[i].run(c));
+    return;
+  }
+  p.setTitle("WS · workspaces: named sets of four panels, saved for your login");
+  p.body.innerHTML = `<div class="muted" style="margin-bottom:4px">WS SAVE name saves the four panels as they are (this panel keeps the screen it showed before you typed WS). Click a name to open it; WS DEL name deletes it.</div>`;
+  p.body.append(table(list, [{ k: "name", h: "Workspace", l: 1, f: (x) => `<span class="cmdlink" data-cmd="WS ${esc(x.name)}">${esc(x.name)}</span>` },
+    { k: "layout", h: "Panels", f: (x) => esc(x.layout) }, { k: "panels", h: "Screens", l: 1, f: (x) => esc(x.panels.join("  ·  ")) },
+    { k: "updated_at", h: "Saved (UTC)", l: 1, f: (x) => esc(String(x.updated_at).slice(0, 16).replace("T", " ")) }], { filter: false }));
+  if (!list.length) p.body.insertAdjacentHTML("beforeend", `<div class="muted">No workspaces yet.</div>`);
+}
 const HOME_PANELS = ["MKT", "MOVERS", "FUT", "DAY"];
 function goHome() {
   setLayout("4");
@@ -2192,6 +2245,7 @@ let focused = 0;
 function focusPanel(i, moveCaret = true) {
   focused = i;
   panels.forEach((p, j) => p.el.classList.toggle("focus", j === i));
+  document.querySelectorAll("#pswitch button").forEach((b) => b.classList.toggle("on", Number(b.dataset.p) === i));
   if (moveCaret) { panels[i].input.focus(); panels[i].input.select(); }
 }
 function setLayout(n) {
@@ -2220,15 +2274,33 @@ function toggleFullscreen() {
   else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
 }
 function savePanels() { localStorage.setItem(LS.panels, JSON.stringify(panels.map((p) => p.cmd))); }
-function loadWL() { try { return JSON.parse(localStorage.getItem(LS.wl)) || DEFAULT_WL; } catch { return DEFAULT_WL; } }
+// The watchlist is kept on the server per user (so it follows the user between browsers), with this browser's copy as
+// a fallback when the server cannot be reached.
+let WL_CACHE = null;
+function loadWL() {
+  if (WL_CACHE) return WL_CACHE;
+  try { return JSON.parse(localStorage.getItem(LS.wl)) || DEFAULT_WL; } catch { return DEFAULT_WL; }
+}
+async function syncWatchlist() {
+  try {
+    const r = await fetch("api/settings/watchlist");
+    const d = await r.json();
+    if (Array.isArray(d.value)) WL_CACHE = d.value;
+    else { WL_CACHE = loadWL(); await saveWL(WL_CACHE); } // first visit: move this browser's list to the server
+  } catch { /* the local list stays */ }
+}
+async function saveWL(wl) {
+  WL_CACHE = wl;
+  localStorage.setItem(LS.wl, JSON.stringify(wl));
+  try { await fetch("api/settings/watchlist", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: wl }) }); } catch { /* kept locally */ }
+}
 function editWatchlist(args) {
   let wl = loadWL();
   const [op, ...syms] = args;
   if (op === "ADD") wl = [...new Set([...wl, ...syms])];
   else if (op === "DEL") wl = wl.filter((s) => !syms.includes(s));
   else if (op === "RESET") wl = DEFAULT_WL;
-  localStorage.setItem(LS.wl, JSON.stringify(wl));
-  drawStrip();
+  saveWL(wl).then(drawStrip);
 }
 async function drawStrip() {
   const wl = loadWL().map(normSym);
@@ -2244,6 +2316,7 @@ async function drawUsage() {
     const r = await fetch("api/usage");
     const u = await r.json();
     $("#usage").textContent = u.dailyRateLimit ? `API ${Number(u.apiRequests).toLocaleString()} / ${Number(u.dailyRateLimit).toLocaleString()}` : "";
+    if (u.terminalLimit) $("#usage").title = `This terminal: about ${Number(u.terminalEstimate).toLocaleString()} of its ${Number(u.terminalLimit).toLocaleString()} daily calls used (UTC day)`;
   } catch { /* optional */ }
 }
 function tick() {
@@ -2254,7 +2327,12 @@ function tick() {
   $("#clock").textContent = `NY ${ny} · LDN ${ldn} · ${loc}`;
 }
 
-function init() {
+async function init() {
+  // Plug-ins registered themselves in window.TERMINAL_PLUGINS (loaded before this file); each gets the command tables.
+  (window.TERMINAL_PLUGINS || []).forEach((plug) => {
+    try { plug({ SECURITY, GLOBAL, SEC_FUNCS, PLUGIN_HOOKS, addHeaderLink }); } catch (e) { console.error("plug-in failed", e); }
+  });
+  await syncWatchlist();
   const grid = $("#grid");
   for (let i = 0; i < 4; i++) panels.push(new Panel(i, grid));
   let saved;
@@ -2275,6 +2353,7 @@ function init() {
     if (cmd.endsWith(" ")) { P.input.value = cmd; P.input.focus(); return; }
     P.run(cmd);
   });
+  $("#pswitch").addEventListener("click", (e) => { const b = e.target.closest("button[data-p]"); if (b) focusPanel(Number(b.dataset.p)); });
   $("#fs").addEventListener("click", toggleFullscreen);
   $("#brand").addEventListener("click", goHome);
   const fsSync = () => $("#fs").classList.toggle("on", !!fsElement());
