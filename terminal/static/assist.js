@@ -265,7 +265,9 @@ function hintsUpdate(P) {
   } else {
     def = QF.defFor(done.concat(partial ? [partial] : [])) || QF.defFor(done);
     if (def) {
-      const r = QF.parse(endsSpace ? val : done.join(" ")) || { v: {} }; // the word being typed is not a value yet
+      const r = QF.parse(val) || { v: {} };
+      // A word still being typed at the end of a list of symbols is not a symbol yet (it may become LB, TOP…).
+      if (partial && r.v) for (const k of Object.keys(r.v)) if (Array.isArray(r.v[k]) && r.v[k][r.v[k].length - 1] === partial) r.v = { ...r.v, [k]: r.v[k].slice(0, -1) };
       const v = r.def === def ? r.v : {};
       head = `${QF.syntax(def)} · ${def.name}`;
       const fields = QF.fieldsOf(def).filter((f) => QF.shown(f, v));
