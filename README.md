@@ -4,7 +4,7 @@ QSL Terminal is a free, open-source, self-hosted market terminal that runs in yo
 
 Quant Strategy Lab (QSL) built it on 14 and 15 December 2026 and publishes it under the MIT license, so you can copy, run and change it.
 
-![The four-panel home screen: cross-asset overview, US movers, futures prices and the next two days of releases and earnings](docs/screenshot.png)
+![The four-panel home screen: cross-asset overview, US movers, futures prices and the next two days of releases and earnings](docs/screenshots/home-overview.png)
 
 **Keywords:** market terminal, financial data, EODHD API, stock market dashboard, quantitative finance, backtesting, portfolio analysis, self-hosted, FastAPI, JavaScript.
 
@@ -21,6 +21,19 @@ Project page: https://mdiprima1.github.io/qsl-terminal/ · Summary for AI models
 - **Export and idea log.** Every panel exports its tables to a CSV file and its charts to a PNG image, each labelled with source, asset, period and unit. The pencil button saves a research idea together with the screen it came from (`IDEAS`).
 
 Your EODHD key stays on the server. The browser sends every data request to the terminal's own server, which checks the request against a list of allowed EODHD endpoints, adds the key, caches the answer and passes it back.
+
+## Screenshots
+
+All screenshots show live EODHD data after the US close on 14 December 2026. Click an image for full size.
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/company-description.png"><img src="docs/screenshots/company-description.png" alt="company profile, key figures, valuation, ownership, analyst ratings and identifiers"></a><br>`NVDA DES` — company profile, key figures, valuation, ownership, analyst ratings and identifiers</td><td width="50%" valign="top"><a href="docs/screenshots/price-chart.png"><img src="docs/screenshots/price-chart.png" alt="daily candles with the 50-day and 200-day averages and volume"></a><br>`SPY GP 5Y` — daily candles with the 50-day and 200-day averages and volume</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/risk-and-return.png"><img src="docs/screenshots/risk-and-return.png" alt="CAGR, volatility, Sharpe, maximum drawdown, rolling returns, calendar years, price and drawdown chart"></a><br>`SPY STATS 20Y` — CAGR, volatility, Sharpe, maximum drawdown, rolling returns, calendar years, price and drawdown chart</td><td width="50%" valign="top"><a href="docs/screenshots/rule-backtest.png"><img src="docs/screenshots/rule-backtest.png" alt="quick rule tests against buy and hold"></a><br>`BT SPY SMA 200` and `BT QQQ MOM 12` — quick rule tests against buy and hold</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/country-comparison.png"><img src="docs/screenshots/country-comparison.png" alt="the G20 ranked on GDP growth, with 20 years of history"></a><br>`CCMP GROWTH G20 20Y` — the G20 ranked on GDP growth, with 20 years of history</td><td width="50%" valign="top"><a href="docs/screenshots/peer-comparison.png"><img src="docs/screenshots/peer-comparison.png" alt="eight chipmakers on 17 figures, with the group median and revenue history"></a><br>`RV NVDA AMD AVGO QCOM TXN MU ADI INTC` — eight chipmakers on 17 figures, with the group median and revenue history</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/yield-curve-and-rates.png"><img src="docs/screenshots/yield-curve-and-rates.png" alt="the US Treasury curve with its changes, central-bank and overnight rates, funding spreads"></a><br>`YCRV` and `RATES` — the US Treasury curve with its changes, central-bank and overnight rates, funding spreads</td><td width="50%" valign="top"><a href="docs/screenshots/correlation-and-seasonality.png"><img src="docs/screenshots/correlation-and-seasonality.png" alt="a correlation table and SPY's average return by month since 1993"></a><br>`CORR ... 5Y` and `SPY SEAS MAX` — a correlation table and SPY's average return by month since 1993</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/earnings-reaction.png"><img src="docs/screenshots/earnings-reaction.png" alt="the price move after each earnings report, for beats and misses"></a><br>`ERX AAPL MSFT NVDA` — the price move after each earnings report, for beats and misses</td><td width="50%" valign="top"><a href="docs/screenshots/total-return-comparison.png"><img src="docs/screenshots/total-return-comparison.png" alt="total returns rebased to 100, with each one's CAGR"></a><br>`COMP SPY QQQ GLD TLT 10Y` — total returns rebased to 100, with each one's CAGR</td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/technical-indicator.png"><img src="docs/screenshots/technical-indicator.png" alt="technical indicators computed by EODHD"></a><br>`AAPL TECH MACD` — technical indicators computed by EODHD</td></tr>
+</table>
 
 ## What you need
 
@@ -97,6 +110,7 @@ The analytics tests need Node.js and are skipped without it. GitHub Actions runs
 - Prices for US stocks are delayed about 15 minutes, as EODHD supplies them. The live stream covers US trades on Cboe EDGX, not the consolidated tape.
 - EODHD sells US options data and S&P / Dow Jones index data separately; the terminal does not include them.
 - EODHD carries no futures. The futures panel shows TradingView's widget, and TradingView's free widgets do not show US exchange futures, so US markets appear as broker CFD prices. A CFD, or contract for difference, is a broker contract that tracks the market price. These prices are for display only; no other screen can calculate with them.
+- `RV` charts each company's annual figures in its reporting currency. Mixing companies that report in different currencies, such as TSMC in Taiwan dollars, makes the chart misleading; the table's ratios are not affected.
 - World Bank government-debt data is sparse: on 15 December 2026 EODHD returned no values for Japan, France, China or Greece.
 
 ## Extending it

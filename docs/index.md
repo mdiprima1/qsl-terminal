@@ -7,9 +7,55 @@ description: A free, self-hosted, keyboard-driven market terminal in the browser
 
 QSL Terminal is a free, open-source market terminal that runs in your browser on your own [EODHD](https://eodhd.com) API key. You type a symbol and a function, for example `AAPL DES` or `SPY STATS`, and a panel shows the answer. Four panels sit side by side, in the manner of professional market terminals.
 
-![The four-panel home screen](screenshot.png)
+![The four-panel home screen](screenshots/home-overview.png)
 
 **Source code, install guide and license:** [github.com/mdiprima1/qsl-terminal](https://github.com/mdiprima1/qsl-terminal)
+
+## Screenshots
+
+**`NVDA DES` — company profile, key figures, valuation, ownership, analyst ratings and identifiers**
+
+![company profile, key figures, valuation, ownership, analyst ratings and identifiers](screenshots/company-description.png)
+
+**`SPY GP 5Y` — daily candles with the 50-day and 200-day averages and volume**
+
+![daily candles with the 50-day and 200-day averages and volume](screenshots/price-chart.png)
+
+**`SPY STATS 20Y` — CAGR, volatility, Sharpe, maximum drawdown, rolling returns, calendar years, price and drawdown chart**
+
+![CAGR, volatility, Sharpe, maximum drawdown, rolling returns, calendar years, price and drawdown chart](screenshots/risk-and-return.png)
+
+**`BT SPY SMA 200` and `BT QQQ MOM 12` — quick rule tests against buy and hold**
+
+![quick rule tests against buy and hold](screenshots/rule-backtest.png)
+
+**`CCMP GROWTH G20 20Y` — the G20 ranked on GDP growth, with 20 years of history**
+
+![the G20 ranked on GDP growth, with 20 years of history](screenshots/country-comparison.png)
+
+**`RV NVDA AMD AVGO QCOM TXN MU ADI INTC` — eight chipmakers on 17 figures, with the group median and revenue history**
+
+![eight chipmakers on 17 figures, with the group median and revenue history](screenshots/peer-comparison.png)
+
+**`YCRV` and `RATES` — the US Treasury curve with its changes, central-bank and overnight rates, funding spreads**
+
+![the US Treasury curve with its changes, central-bank and overnight rates, funding spreads](screenshots/yield-curve-and-rates.png)
+
+**`CORR ... 5Y` and `SPY SEAS MAX` — a correlation table and SPY's average return by month since 1993**
+
+![a correlation table and SPY's average return by month since 1993](screenshots/correlation-and-seasonality.png)
+
+**`ERX AAPL MSFT NVDA` — the price move after each earnings report, for beats and misses**
+
+![the price move after each earnings report, for beats and misses](screenshots/earnings-reaction.png)
+
+**`COMP SPY QQQ GLD TLT 10Y` — total returns rebased to 100, with each one's CAGR**
+
+![total returns rebased to 100, with each one's CAGR](screenshots/total-return-comparison.png)
+
+**`AAPL TECH MACD` — technical indicators computed by EODHD**
+
+![technical indicators computed by EODHD](screenshots/technical-indicator.png)
 
 ## Features
 
