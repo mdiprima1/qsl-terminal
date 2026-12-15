@@ -11,9 +11,11 @@ import functools
 import json
 import os
 import random
+import re
 import socket
 import threading
 import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -230,3 +232,162 @@ def test_narrow_screen_shows_one_panel(browser, server):
     assert visible() == [False, False, True, False]
     assert errors == []
     ctx.close()
+
+
+# ---------- version 1.3: definitions, finder, typing hints, settings strip, next steps, symbol menu ----------
+
+DOCS = Path(__file__).resolve().parents[1] / "docs" / "commands.md"
+
+
+def documented_codes():
+    """Every function code in the two command tables of docs/commands.md: (kind, code)."""
+    out, kind = set(), None
+    for line in DOCS.read_text().splitlines():
+        if line.startswith("## "):
+            kind = {"## Security functions": "security", "## Market screens": "global"}.get(line.strip())
+        if kind and line.startswith("| `"):
+            cell = line.split("|")[1]
+            for item in re.findall(r"`([^`]+)`", cell):
+                toks = item.split()
+                out.add((kind, toks[1] if kind == "security" else toks[0]))
+    return out
+
+
+def screen_text(p):
+    """The panel's title after its command, and its body: what the screen shows."""
+    title = p.locator(".ptitle").inner_text()
+    return title.split("·", 1)[-1] + "\n" + p.locator(".pbody").inner_text()
+
+
+def test_every_documented_command_has_a_definition(page):
+    codes = documented_codes()
+    assert len(codes) > 55
+    missing = page.evaluate("(codes) => codes.filter(([k, c]) => !QF.BY[k][c])", sorted(codes))
+    assert missing == []
+    page.click("[data-layout='1']")
+    p = run(page, "HELP")
+    n = page.evaluate("() => QF.FUNCS.filter((d) => !d.alias).length")
+    assert p.locator(".pbody .cmdrow").count() == n + 10  # one line per function, and the ten symbol examples
+
+
+# Commands typed by hand, and the same command written back from its fields, must draw the same screen.
+SAME_SCREEN = ["SPY GP 5Y", "SPY HP 1M", "SPY STATS 5Y", "SPY SEAS", "SPY ROLL W3M 10Y", "AAPL FA BS Q", "AAPL TECH MACD",
+               "CORR SPY TLT GLD", "COMP SPY QQQ GLD 5Y", "BT SPY SMAX 50 200 COST 10", "PORT SPY 60 TLT 40 Q 10Y",
+               "SPRD SPY QQQ WIN 126 ENTRY 2.5", "EVT SPY DROP 5 10", "EVT SPY WHEN VIX.INDX ABOVE 30", "ROT SPY EFA EEM TLT GLD LB 6 TOP 2 ABS",
+               "CCMP CPI USA JPN DEU 40Y", "YCRV REAL", "GOVT 2Y", "IDEAS ALL", "HELP SPRD"]
+
+
+def test_a_command_built_from_its_fields_draws_the_same_screen(page):
+    page.click("[data-layout='1']")
+    for cmd in SAME_SCREEN:
+        built = page.evaluate("(c) => { const r = QF.parse(c); return QF.build(r.def, r.v); }", cmd)
+        a = screen_text(run(page, cmd, wait=2.0))
+        b = screen_text(run(page, built, wait=2.0))
+        assert a == b, (cmd, built)
+
+
+def click_strip(p, key, text):
+    p.locator(f".pstrip .sf[data-key='{key}'] button", has_text=text).first.click()
+
+
+def test_settings_strip_rewrites_the_command_and_runs_it(page):
+    page.click("[data-layout='1']")
+    p = run(page, "SPY GP")
+    click_strip(p, "per", "5Y")
+    assert p.locator(".cmd").input_value() == "SPY GP 5Y"
+    p.locator(".pstrip .run").click()
+    page.wait_for_timeout(2000)
+    by_strip = screen_text(p)
+    assert by_strip == screen_text(run(page, "SPY GP 5Y", wait=2.0))
+
+    p = run(page, "AAPL FA")
+    click_strip(p, "stmt", "Balance sheet")
+    click_strip(p, "freq", "Quarterly")
+    assert p.locator(".cmd").input_value() == "AAPL FA BS Q"
+
+    p = run(page, "ROT SPY EFA EEM TLT GLD", wait=2.5)
+    p.locator(".pstrip .sf[data-key='lb'] button[title='Lookback down']").click()
+    p.locator(".pstrip .sf[data-key='top'] button[title='Assets held up']").click()
+    p.locator(".pstrip .sf[data-key='abs'] button").click()
+    assert p.locator(".cmd").input_value() == "ROT SPY EFA EEM TLT GLD MAX LB 11 TOP 2 ABS"
+    p.locator(".pstrip .run").click()
+    page.wait_for_timeout(2500)
+    assert screen_text(p) == screen_text(run(page, "ROT SPY EFA EEM TLT GLD LB 11 TOP 2 ABS", wait=2.5))
+
+    p = run(page, "EVT SPY DROP 5 10", wait=2.5)
+    p.locator(".pstrip .sf[data-key='cond'] select").select_option("WHEN")
+    assert p.locator(".cmd").input_value() == "EVT SPY WHEN VIX.INDX ABOVE 30 MAX"
+    p.locator(".pstrip .sf[data-key='per'] button", has_text="20Y").click()
+    assert p.locator(".cmd").input_value() == "EVT SPY WHEN VIX.INDX ABOVE 30 20Y"
+
+    # Typing in the command line moves the fields.
+    inp = p.locator(".cmd")
+    inp.fill("CORR SPY TLT 10Y")
+    inp.dispatch_event("input")
+    assert p.locator(".pstrip .sf[data-key='per'] button.on").inner_text() == "10Y"
+    assert p.locator(".pstrip .sf[data-key='syms'] .chip").count() == 2
+
+
+def test_function_finder_runs_on_the_panel_symbol(page):
+    page.click("[data-layout='1']")
+    run(page, "MSFT GP")
+    page.keyboard.press("Control+k")
+    page.keyboard.type("dividend")
+    assert page.locator("#finder .fi.on .fc").inner_text() == "DVD"
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(1000)
+    assert page.locator("#finder").is_hidden()
+    assert page.locator(".panel").nth(0).locator(".cmd").input_value() == "MSFT DVD"
+    page.click("#finderbtn")
+    page.keyboard.type("find a symbol")
+    page.keyboard.press("Enter")  # SRCH needs a name: the command waits in the line
+    assert page.locator(".panel").nth(0).locator(".cmd").input_value() == "SRCH "
+
+
+def test_typing_hints_complete_and_hide(page):
+    page.click("[data-layout='1']")
+    p = page.locator(".panel").nth(0)
+    inp = p.locator(".cmd")
+    inp.click()
+    inp.fill("")
+    inp.type("ROT SPY EFA L")
+    assert p.locator(".phints").is_visible()
+    assert "LB" in p.locator(".phints .hi.on").inner_text()
+    inp.press("Tab")
+    assert inp.input_value() == "ROT SPY EFA LB "
+    inp.type("6")
+    assert "now 6" in p.locator(".phints").inner_text()
+    inp.press("Escape")
+    assert p.locator(".phints").is_hidden()
+    inp.press("Escape")  # the second Escape restores the current command, as before
+    assert inp.input_value() == p.evaluate("() => panels[0].cmd")
+    inp.fill("")
+    inp.type("SPY G")
+    page.keyboard.press("F1")
+    page.wait_for_timeout(800)
+    assert p.locator(".ptitle").inner_text().startswith("HELP G")
+
+
+def test_next_steps_carry_the_settings(page):
+    p = run(page, "CORR SPY TLT GLD 5Y", wait=2.0)
+    btn = p.locator(".pnext button", has_text="SPRD")
+    assert btn.get_attribute("data-cmd-next") == "SPRD SPY TLT 5Y"
+    btn.click(modifiers=["ControlOrMeta"])  # Ctrl and click (Cmd on a Mac): the next panel
+    page.wait_for_timeout(1500)
+    assert page.locator(".panel").nth(1).locator(".cmd").input_value() == "SPRD SPY TLT 5Y"
+    assert p.locator(".cmd").input_value() == "CORR SPY TLT GLD 5Y"
+
+
+def test_symbol_menu_opens_functions_on_a_symbol(page):
+    p = run(page, "MOVERS", panel=1, wait=2.5)
+    p.locator("td.sym", has_text="AAA").first.click()
+    menu = page.locator("#symmenu")
+    assert menu.is_visible() and menu.locator(".mh").inner_text() == "AAA"
+    menu.locator(".mi", has_text="Price chart").click()
+    page.wait_for_timeout(1000)
+    assert p.locator(".cmd").input_value() == "AAA GP 1Y"
+    p = run(page, "TOP", panel=2, wait=1.5)
+    p.locator(".news-item [data-sym]").first.click()
+    page.locator("#symmenu .mi", has_text="Return and risk").click(modifiers=["ControlOrMeta"])
+    page.wait_for_timeout(1500)
+    assert page.locator(".panel").nth(3).locator(".cmd").input_value() == "AAA STATS 10Y"

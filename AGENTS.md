@@ -14,7 +14,9 @@ step. Charts use TradingView Lightweight Charts 4.2.3, bundled in `terminal/stat
 | Path | Contents |
 |---|---|
 | `terminal/app.py` | FastAPI server: `/api/eodhd/<path>` proxy with an endpoint allow-list (`ALLOWED`) and per-endpoint cache times, `/api/minutes`, `/api/stream` (server-sent events from EODHD WebSockets), `/api/ideas`, `/api/usage`, `/api/health` |
-| `terminal/static/terminal.js` | Every screen. `SECURITY` maps security functions (`AAPL DES`), `GLOBAL` maps market screens (`WEI`), `HELP` and `COVERAGE` list them |
+| `terminal/static/terminal.js` | Every screen. `SECURITY` maps security functions (`AAPL DES`), `GLOBAL` maps market screens (`WEI`), `COVERAGE` lists the data sets |
+| `terminal/static/functions.js` | One definition per function (`window.QF`): name, group, search words, fields, next steps; the parser `parse()` and writer `build()` of command lines |
+| `terminal/static/assist.js` | Function finder, typing hints, settings strip, next-step buttons, symbol menu and the `HELP` pages, all built from `functions.js` |
 | `terminal/static/analytics.js` | Pure calculation functions (`window.QA`): returns, CAGR, volatility, Sharpe, Sortino, drawdowns, rolling returns, correlation, seasonality, rule backtest, portfolio, earnings reaction |
 | `tests/test_proxy.py` | Server tests against a fake EODHD (`httpx.MockTransport`) |
 | `tests/test_analytics.py` | Runs `analytics.js` under Node and compares each function with an independent Python calculation |
@@ -40,8 +42,11 @@ cp .env.example .env            # EODHD_API_KEY=...
 - A new EODHD endpoint needs an entry in `ALLOWED` in `terminal/app.py` with a cache time.
 - Put calculations in `analytics.js` as pure functions, and add a test in `tests/test_analytics.py` that compares
   them with an independent Python calculation.
-- A new command goes in `SECURITY` or `GLOBAL`, in `HELP` and in `docs/commands.md`; a new data set also goes in
-  `COVERAGE` (the `DATA` screen).
+- A new command goes in `SECURITY` or `GLOBAL`, gets a definition in `functions.js` (which also puts it in `HELP`) and a
+  line in `docs/commands.md`; a new data set also goes in `COVERAGE` (the `DATA` screen). A test checks that every
+  command in `docs/commands.md` has a definition.
+- A screen keeps reading its own arguments. A definition's fields must describe them so that `build(parse(cmd))` draws
+  the same screen as `cmd`; add the command to `SAME_SCREEN` in `tests/test_browser.py`.
 - Rule tests (`BT`) act on a signal at the next day's close. Keep that rule: no look-ahead.
 - No build step and no framework on the page: plain JavaScript in the browser's global scope.
 - A fixed screen bug gets a browser test in `tests/test_browser.py` that fails when the bug is put back.

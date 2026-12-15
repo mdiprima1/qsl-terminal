@@ -34,7 +34,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 UPSTREAM = "https://eodhd.com/api/"
 STATIC = Path(__file__).resolve().parent / "static"
 
