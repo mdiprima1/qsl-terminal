@@ -1839,10 +1839,11 @@ async function imov(p, args) {
     const up = quotes.filter((q) => q.change_p > 0).length, down = quotes.filter((q) => q.change_p < 0).length;
     const line = (q) => {
       const h = H[q.code] || [], last = num(q.close);
-      const at = (d) => { const r = h.filter((x) => x.date <= d).pop(); return r ? r.close : null; };
+      // Adjusted closes: a stock split would otherwise show as a fall. They are on the scale of the latest close.
+      const at = (d) => { const r = h.filter((x) => x.date <= d).pop(); return r ? num(r.adjusted_close) ?? r.close : null; };
       const cell = (base) => (num(base) === null ? '<span class="muted">—</span>' : pct((last / base - 1) * 100));
       const qd = new Date(q.timestamp * 1000).toISOString().slice(0, 10);
-      const path = h.filter((r) => r.date >= daysAgo(31) && r.date < qd).map((r) => r.close).concat([last]);
+      const path = h.filter((r) => r.date >= daysAgo(31) && r.date < qd).map((r) => num(r.adjusted_close) ?? r.close).concat([last]);
       return `<tr class="cmdrow" data-cmd="${esc(shortSym(q.code))} GP"><td class="l sym">${esc(shortSym(q.code))}</td><td class="l">${esc(String(names[q.code] || "").slice(0, 28))}</td>
         <td>${fmt(last, 2)}</td><td>${pct(q.change_p)}</td><td>${cell(at(daysAgo(30)))}</td><td>${cell(at(`${y - 1}-12-31`))}</td><td>${spark(path)}</td></tr>`;
     };
@@ -1850,7 +1851,7 @@ async function imov(p, args) {
       <table class="mkt"><thead><tr><th class="l">Code</th><th class="l">Company</th><th>Last</th><th>1 day</th><th>1 month</th><th>Year to date</th><th>1 month</th></tr></thead><tbody>`;
     html += `<tr class="sect"><td class="l" colspan="7">Best ${n} today</td></tr>` + best.map(line).join("");
     html += `<tr class="sect"><td class="l" colspan="7">Worst ${n} today</td></tr>` + worst.map(line).join("");
-    html += `</tbody></table><div class="muted" style="margin-top:4px">Ranked on today's change from ${quotes.length} live quotes, delayed about 15 minutes; members are the index's current members. Prices as of ${esc(new Date(newest * 1000).toLocaleString("en-GB", { hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" }))}, your local time. Refreshes every 10 minutes while the market trades.</div>`;
+    html += `</tbody></table><div class="muted" style="margin-top:4px">Ranked on today's change from ${quotes.length} live quotes, delayed about 15 minutes; members are the index's current members; 1-month and year-to-date changes use closes adjusted for splits and dividends. Prices as of ${esc(new Date(newest * 1000).toLocaleString("en-GB", { hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" }))}, your local time. Refreshes every 10 minutes while the market trades.</div>`;
     if (!p.stale()) p.body.innerHTML = html;
   };
   await draw();
