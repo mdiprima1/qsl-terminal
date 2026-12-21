@@ -57,6 +57,10 @@ def quote(code):
     if code == "DXY.INDX":  # EODHD has no live quote for the dollar index: the terminal must fall back to the close
         return {"code": code, "timestamp": "NA", "close": "NA", "previousClose": "NA", "change": "NA", "change_p": "NA"}
     last = series(code)[-1]
+    if code.startswith("M") and code[1:3].isdigit():  # index members: today's change varies, M39 best and M00 worst
+        chg = int(code[1:3]) - 19.5
+        return {"code": code, "timestamp": int(time.time()) - 60, "close": last["close"], "previousClose": last["close"] / (1 + chg / 100),
+                "change": 0, "change_p": chg}
     return {"code": code, "timestamp": int(time.time()) - 60, "open": last["open"], "high": last["high"], "low": last["low"],
             "close": last["close"], "previousClose": last["close"] * 0.99, "change": last["close"] * 0.01, "change_p": 1.0, "volume": 1000}
 
@@ -166,7 +170,7 @@ def test_home_screen_loads_four_panels(page):
     page.click("#brand")
     page.wait_for_timeout(4000)
     cmds = [page.locator(".panel").nth(i).locator(".cmd").input_value() for i in range(4)]
-    assert cmds == ["MKT", "MOVERS", "FUT", "DAY"]
+    assert cmds == ["MKT", "MOVERS", "IMOV", "DAY"]
     mkt = page.locator(".panel").nth(0).locator(".pbody")
     assert mkt.locator("tr.cmdrow").count() > 40
 
@@ -448,3 +452,16 @@ def test_walk_forward_folds_are_calendar_years(page):
     years = [int(t[:4]) for t in tests]
     assert years == list(range(years[0], years[0] + len(years)))
     assert tests[-1].endswith("to date")
+
+
+def test_index_movers_rank_the_best_and_worst_members(page):
+    p = run(page, "IMOV", panel=2, wait=3)
+    body = p.locator(".pbody")
+    codes = body.locator("td.sym").all_inner_texts()
+    assert codes[:10] == [f"M{i:02d}" for i in range(39, 29, -1)]  # best 10, best first
+    assert codes[10:] == [f"M{i:02d}" for i in range(10)]  # worst 10, worst first
+    assert "20 of 40 members up" in body.inner_text()
+    assert body.locator("tr.sect").all_text_contents() == ["Best 10 today", "Worst 10 today"]
+    body.locator("tr.cmdrow").first.click()
+    page.wait_for_timeout(800)
+    assert p.locator(".cmd").input_value() == "M39 GP"

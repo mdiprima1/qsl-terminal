@@ -20,6 +20,7 @@ Project page: https://mdiprima1.github.io/qsl-terminal/ · Summary for AI models
 - **Is the idea real?** A parameter map runs a strategy for every combination of two settings and shows whether the best one stands in a wide area of good settings or alone (`GRID`); a walk-forward test chooses the setting on past years and runs it on the next, unseen year (`WF`); a cross-sectional sort ranks an index's members on momentum, low volatility, reversal, value or quality (`XSEC`).
 - **Strategy ideas, visually.** Pair spreads with z-scores and a mean-reversion test (`SPRD SPY QQQ`), what happened after an event such as a 5% fall or the VIX above 30 (`EVT`), momentum rotation across assets (`ROT`), and rolling return, volatility, Sharpe and beta (`ROLL`).
 - **Live streaming.** Trades for US stocks, currencies and crypto through EODHD's WebSocket feeds (`LIVE`).
+- **Index movers.** The 10 best and 10 worst S&P 500 members today, with breadth, in the market overview's table style (`IMOV`).
 - **Futures panel.** Futures and live CFD prices from TradingView's free widgets, for display only (`FUT`).
 - **Export and idea log.** Every panel exports its tables to a CSV file and its charts to a PNG image, each labelled with source, asset, period and unit. The pencil button saves a research idea together with the screen it came from (`IDEAS`).
 
