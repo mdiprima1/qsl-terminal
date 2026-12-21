@@ -35,7 +35,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-__version__ = "1.5.0"
+__version__ = "1.5.1"
 UPSTREAM = "https://eodhd.com/api/"
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -510,7 +510,9 @@ async def plugins_js():
 
 @app.get("/")
 async def index():
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+    # Each release gives the scripts a new address, so a browser cannot keep running the previous version's code.
+    html = (STATIC / "index.html").read_text().replace('.js"></script>', f'.js?v={__version__}"></script>')
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

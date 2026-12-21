@@ -170,7 +170,7 @@ def test_home_screen_loads_four_panels(page):
     page.click("#brand")
     page.wait_for_timeout(4000)
     cmds = [page.locator(".panel").nth(i).locator(".cmd").input_value() for i in range(4)]
-    assert cmds == ["MKT", "MOVERS", "IMOV", "DAY"]
+    assert cmds == ["MKT", "IMOV", "FUT", "DAY"]
     mkt = page.locator(".panel").nth(0).locator(".pbody")
     assert mkt.locator("tr.cmdrow").count() > 40
 
@@ -465,3 +465,20 @@ def test_index_movers_rank_the_best_and_worst_members(page):
     body.locator("tr.cmdrow").first.click()
     page.wait_for_timeout(800)
     assert p.locator(".cmd").input_value() == "M39 GP"
+
+
+def test_remembered_home_panels_move_to_the_new_home_once(page):
+    page.evaluate("""localStorage.setItem("qslterm.panels", JSON.stringify(["MKT", "MOVERS", "IMOV", "DAY"])); localStorage.removeItem("qslterm.home151")""")
+    page.reload()
+    page.wait_for_timeout(3000)
+    assert [page.locator(".panel").nth(i).locator(".cmd").input_value() for i in range(4)] == ["MKT", "IMOV", "FUT", "DAY"]
+    run(page, "MOVERS", panel=1, wait=1.5)  # chosen by hand afterwards: kept on the next load
+    page.reload()
+    page.wait_for_timeout(3000)
+    assert page.locator(".panel").nth(1).locator(".cmd").input_value() == "MOVERS"
+
+
+def test_scripts_load_at_a_versioned_address(page):
+    srcs = page.eval_on_selector_all("script[src]", "els => els.map(e => e.getAttribute('src'))")
+    own = [s for s in srcs if s.startswith("static/")]  # TradingView's futures widget adds its own script
+    assert len(own) >= 6 and all("?v=" in s for s in own)
