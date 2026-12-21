@@ -6,7 +6,7 @@
 const API = "api/eodhd/";
 const LS = { layout: "qslterm.layout", panels: "qslterm.panels", wl: "qslterm.watchlist" };
 const DEFAULT_WL = ["GSPC.INDX", "IXIC.INDX", "VIX.INDX", "SPY", "QQQ", "TLT", "GLD", "EURUSD.FOREX", "BTC-USD.CC"];
-const DEFAULT_PANELS = ["MKT", "MOVERS", "FUT", "DAY"];
+const DEFAULT_PANELS = ["MKT", "MOVERS", "IMOV", "DAY"];
 /* Plug-ins (docs/plugins.md) add commands to SECURITY or GLOBAL and may run code after a DES screen renders. */
 const PLUGIN_HOOKS = { des: [] };
 function addHeaderLink(href, label, title = "") {
@@ -998,7 +998,7 @@ const GLOBAL = {
   GRID: { fn: (...a) => gridScreen(...a) }, WF: { fn: (...a) => wfScreen(...a) }, XSEC: { fn: (...a) => xsecScreen(...a) },
   SPRD: { fn: (...a) => sprd(...a) }, EVT: { fn: (...a) => evt(...a) }, ROT: { fn: (...a) => rot(...a) }, PORT: { fn: (...a) => port(...a) }, IDEAS: { fn: (...a) => ideas(...a) },
   ERX: { fn: (p, args) => { const syms = args.filter((a) => !R_PERIODS.includes(a)).map(normSym).slice(0, 12); if (!syms.length) throw new Error("Type ERX and up to 12 symbols, for example ERX AAPL MSFT NVDA, or AAPL ERX for one company."); p.setTitle(`ERX · price reaction to earnings · ${syms.map(shortSym).join(" ")}`); return erxScreen(p, syms, args); } },
-  FUT: { fn: (...a) => fut(...a) }, MKT: { fn: (p) => mkt(p) }, MOVERS: { fn: (p) => movers(p) }, DAY: { fn: (p) => dayAhead(p) },
+  FUT: { fn: (...a) => fut(...a) }, MKT: { fn: (p) => mkt(p) }, MOVERS: { fn: (p) => movers(p) }, IMOV: { fn: (p, args) => imov(p, args) }, DAY: { fn: (p) => dayAhead(p) },
   HOME: { fn: (p) => { p.setTitle("HOME"); p.body.innerHTML = `<div class="muted">Opening the market overview in all four panels…</div>`; setTimeout(goHome, 0); } },
   CONG: { fn: (p) => { p.setTitle("CONG · trades by members of the US Congress"); p.loading(); return congFor(p, null); } },
   WL: { fn: (p, args) => { editWatchlist(args); p.setTitle("WL · watchlist"); p.body.innerHTML = `<div>Watchlist: ${esc(loadWL().join(", "))}</div>`; } },
@@ -1806,6 +1806,58 @@ async function movers(p) {
     ${list("Largest companies at a 200-day high", hi.data || [])}${list("Largest companies at a 200-day low", lo.data || [])}</div>`;
 }
 
+/* ---------- index movers (21 Dec 2026): the best and worst members of an index today, in the MKT table style ---------- */
+// One live quote per member (about 503 for the S&P 500), ranked on today's change. EODHD counts each symbol in a quote
+// request as one call, so the list refreshes every 10 minutes and only while quotes are still arriving.
+async function imov(p, args) {
+  const univ = Object.keys(XSEC_UNIVERSES).find((u) => args.includes(u) || args.includes(u.replace(".INDX", ""))) || "GSPC.INDX";
+  const n = Math.min(25, Math.max(3, Number(args.find((a) => /^\d+$/.test(a))) || 10));
+  const uname = XSEC_UNIVERSES[univ];
+  p.setTitle(`IMOV · ${uname}: the ${n} best and ${n} worst members today · click a line for its chart`);
+  p.loading("Loading the index members…");
+  const comp = await get("fundamentals/" + univ, { filter: "Components" });
+  const names = {};
+  Object.values(comp || {}).filter((r) => r && r.Code).forEach((r) => { names[`${r.Code}.${r.Exchange || "US"}`] = r.Name || r.Code; });
+  const members = Object.keys(names).sort();
+  if (members.length < 2 * n) throw new Error(`EODHD lists ${members.length} members for ${univ}.`);
+  const y = new Date().getFullYear();
+  const histFrom = [`${y - 1}-12-15`, daysAgo(45)].sort()[0];
+  const batches = [];
+  for (let i = 0; i < members.length; i += 20) batches.push(members.slice(i, i + 20));
+  let newest = 0;
+  const draw = async () => {
+    const res = await pool(batches, 8, (b) => get("real-time/" + b[0], { s: b.slice(1).join(",") }));
+    const quotes = res.flatMap((r) => (Array.isArray(r) ? r : r ? [r] : [])).filter((q) => q && q.code && num(q.change_p) !== null && num(q.close) !== null);
+    if (p.stale()) return;
+    if (quotes.length < 2 * n) throw new Error("EODHD returned too few live quotes to rank the members.");
+    quotes.sort((a, b) => b.change_p - a.change_p);
+    newest = Math.max(...quotes.map((q) => num(q.timestamp) || 0));
+    const best = quotes.slice(0, n), worst = quotes.slice(-n).reverse();
+    const hist = await Promise.all([...best, ...worst].map((q) => get("eod/" + q.code, { from: histFrom }).catch(() => [])));
+    if (p.stale()) return;
+    const H = Object.fromEntries([...best, ...worst].map((q, i) => [q.code, Array.isArray(hist[i]) ? hist[i] : []]));
+    const up = quotes.filter((q) => q.change_p > 0).length, down = quotes.filter((q) => q.change_p < 0).length;
+    const line = (q) => {
+      const h = H[q.code] || [], last = num(q.close);
+      const at = (d) => { const r = h.filter((x) => x.date <= d).pop(); return r ? r.close : null; };
+      const cell = (base) => (num(base) === null ? '<span class="muted">—</span>' : pct((last / base - 1) * 100));
+      const qd = new Date(q.timestamp * 1000).toISOString().slice(0, 10);
+      const path = h.filter((r) => r.date >= daysAgo(31) && r.date < qd).map((r) => r.close).concat([last]);
+      return `<tr class="cmdrow" data-cmd="${esc(shortSym(q.code))} GP"><td class="l sym">${esc(shortSym(q.code))}</td><td class="l">${esc(String(names[q.code] || "").slice(0, 28))}</td>
+        <td>${fmt(last, 2)}</td><td>${pct(q.change_p)}</td><td>${cell(at(daysAgo(30)))}</td><td>${cell(at(`${y - 1}-12-31`))}</td><td>${spark(path)}</td></tr>`;
+    };
+    let html = `<div class="row" style="margin-bottom:4px"><span>Breadth: <b class="up">${up}</b> of ${quotes.length} members up today, <b class="down">${down}</b> down</span></div>
+      <table class="mkt"><thead><tr><th class="l">Code</th><th class="l">Company</th><th>Last</th><th>1 day</th><th>1 month</th><th>Year to date</th><th>1 month</th></tr></thead><tbody>`;
+    html += `<tr class="sect"><td class="l" colspan="7">Best ${n} today</td></tr>` + best.map(line).join("");
+    html += `<tr class="sect"><td class="l" colspan="7">Worst ${n} today</td></tr>` + worst.map(line).join("");
+    html += `</tbody></table><div class="muted" style="margin-top:4px">Ranked on today's change from ${quotes.length} live quotes, delayed about 15 minutes; members are the index's current members. Prices as of ${esc(new Date(newest * 1000).toLocaleString("en-GB", { hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" }))}, your local time. Refreshes every 10 minutes while the market trades.</div>`;
+    if (!p.stale()) p.body.innerHTML = html;
+  };
+  await draw();
+  // Refresh only while quotes are less than 20 minutes old, that is while the market trades; each refresh costs one call per member.
+  p.every(600, () => { if (Date.now() / 1000 - newest < 1200) draw().catch(() => {}); });
+}
+
 const DAY_COUNTRIES = new Set(["US", "EU", "EA", "DE", "UK", "GB", "FR", "IT", "JP", "CN", "CA", "CH", "AU"]);
 async function dayAhead(p) {
   p.setTitle("DAY · the next two days: key economic releases, large-company earnings, headlines");
@@ -1864,7 +1916,7 @@ async function ws(p, args, rawArgs) {
     { k: "updated_at", h: "Saved (UTC)", l: 1, f: (x) => esc(String(x.updated_at).slice(0, 16).replace("T", " ")) }], { filter: false }));
   if (!list.length) p.body.insertAdjacentHTML("beforeend", `<div class="muted">No workspaces yet.</div>`);
 }
-const HOME_PANELS = ["MKT", "MOVERS", "FUT", "DAY"];
+const HOME_PANELS = ["MKT", "MOVERS", "IMOV", "DAY"];
 function goHome() {
   setLayout("4");
   panels.forEach((p, i) => p.run(HOME_PANELS[i]));

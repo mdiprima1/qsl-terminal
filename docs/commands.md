@@ -53,6 +53,7 @@ Where a command takes a period, use `1M 3M 6M YTD 1Y 2Y 5Y 10Y MAX` for charts a
 | `HOME` | The four-panel overview; clicking QSL TERMINAL at the top left does the same |
 | `MKT` | About 50 markets across asset classes with 1-day, 1-month and year-to-date change |
 | `MOVERS` | US stocks over $10 billion: biggest gainers and losers, breadth, sectors |
+| `IMOV [index] [n]` | The 10 best and 10 worst members of the S&P 500 today (or the Nasdaq 100 or Dow Jones), with 1-day, 1-month and year-to-date change |
 | `DAY` | The next two days: key economic releases, earnings from the 200 largest US companies, headlines |
 | `FUT [code]` | Futures and CFD prices from TradingView's widget; `FUT WTI` opens one chart |
 | `WEI`, `FX`, `CRYPTO`, `XA`, `SECT` | Monitors: world indices, currencies, crypto, cross-asset ETFs, US sector ETFs |
