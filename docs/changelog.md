@@ -1,9 +1,14 @@
 # Changelog
 
+## 1.5.1 — 21 December 2026
+
+- **Home screen.** `IMOV` (the 10 best and 10 worst S&P 500 members today) moves to the second panel, in place of `MOVERS`, and futures (`FUT`) return to the third. `MOVERS` still runs from the command line and from `IMOV`'s next steps. A browser that remembers the old home panels moves to the new ones once; a panel chosen by hand later is kept.
+- The page loads its scripts at an address that carries the version, so a browser runs the new code after each release instead of a stored copy.
+
 ## 1.5.0 — 21 December 2026
 
 - **`IMOV`: index movers.** The 10 best and 10 worst members of the S&P 500 today, in the market overview's table style: code, company, last price, 1-day, 1-month and year-to-date change, and a 1-month line. A line at the top counts the members up and down. `IMOV NDX.INDX` and `IMOV DJI.INDX` rank the Nasdaq 100 and the Dow Jones; a number from 3 to 25 sets the lines at each end. The ranking uses one live quote per member, which EODHD counts as one call each (about 503 for the S&P 500), so the screen refreshes every 10 minutes and only while quotes are still arriving.
-- **Home screen.** The third panel opens `IMOV` instead of `FUT`. `FUT` is unchanged and still runs from the command line, and workspaces saved with `FUT` keep it.
+- **Home screen.** The third panel opens `IMOV` instead of `FUT` (changed in 1.5.1).
 
 ## 1.4.0 — 15 December 2026
 

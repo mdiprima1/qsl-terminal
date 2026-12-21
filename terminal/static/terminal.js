@@ -6,7 +6,7 @@
 const API = "api/eodhd/";
 const LS = { layout: "qslterm.layout", panels: "qslterm.panels", wl: "qslterm.watchlist" };
 const DEFAULT_WL = ["GSPC.INDX", "IXIC.INDX", "VIX.INDX", "SPY", "QQQ", "TLT", "GLD", "EURUSD.FOREX", "BTC-USD.CC"];
-const DEFAULT_PANELS = ["MKT", "MOVERS", "IMOV", "DAY"];
+const DEFAULT_PANELS = ["MKT", "IMOV", "FUT", "DAY"];
 /* Plug-ins (docs/plugins.md) add commands to SECURITY or GLOBAL and may run code after a DES screen renders. */
 const PLUGIN_HOOKS = { des: [] };
 function addHeaderLink(href, label, title = "") {
@@ -1917,7 +1917,7 @@ async function ws(p, args, rawArgs) {
     { k: "updated_at", h: "Saved (UTC)", l: 1, f: (x) => esc(String(x.updated_at).slice(0, 16).replace("T", " ")) }], { filter: false }));
   if (!list.length) p.body.insertAdjacentHTML("beforeend", `<div class="muted">No workspaces yet.</div>`);
 }
-const HOME_PANELS = ["MKT", "MOVERS", "IMOV", "DAY"];
+const HOME_PANELS = ["MKT", "IMOV", "FUT", "DAY"];
 function goHome() {
   setLayout("4");
   panels.forEach((p, i) => p.run(HOME_PANELS[i]));
@@ -2597,6 +2597,14 @@ async function init() {
   for (let i = 0; i < 4; i++) panels.push(new Panel(i, grid));
   let saved;
   try { saved = JSON.parse(localStorage.getItem(LS.panels)); } catch { saved = null; }
+  // Version 1.5.1 puts IMOV in the second home panel, in place of MOVERS, and futures back in the third. A browser that
+  // still remembers the old home panels moves once; a panel chosen by hand later is kept.
+  if (Array.isArray(saved) && saved.length === 4 && !localStorage.getItem("qslterm.home151")) {
+    if (saved[1] === "MOVERS") saved[1] = "IMOV";
+    if (saved[2] === "IMOV") saved[2] = "FUT";
+    localStorage.setItem(LS.panels, JSON.stringify(saved));
+  }
+  localStorage.setItem("qslterm.home151", "1");
   const cmds = Array.isArray(saved) && saved.length === 4 ? saved.map((c, i) => c || DEFAULT_PANELS[i]) : DEFAULT_PANELS;
   setLayout(localStorage.getItem(LS.layout) || "4");
   panels.forEach((p, i) => p.run(cmds[i], { noHistory: false }));
